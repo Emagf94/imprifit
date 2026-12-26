@@ -4,6 +4,7 @@ import {
   Copy,
   KeyRound,
   Loader2,
+  MessageCircle,
   Plus,
   RefreshCw,
   Shield,
@@ -345,6 +346,23 @@ export function SuperAdminModal({ onClose }: SuperAdminModalProps) {
                             </>
                           )}
                         </button>
+
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(
+                            `¡Pago confirmado! 🎉 Aquí tienes tu código de licencia de ImpriFit (${
+                              lic.plan === 'lifetime'
+                                ? 'Licencia de por vida'
+                                : 'Pro Mensual'
+                            }):\n\n🔑 ${lic.code}\n\nPara activarla:\n1. Abre ImpriFit e inicia sesión\n2. Ve a "Cuenta" → "Activar clave de licencia"\n3. Pega el código y presiona Activar.`,
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Enviar clave por WhatsApp"
+                          className="flex items-center gap-1 rounded-lg border border-[#25D366]/40 bg-[#25D366]/15 px-2.5 py-1 text-[11px] font-medium text-[#25D366] transition hover:bg-[#25D366]/25"
+                        >
+                          <MessageCircle className="h-3 w-3" />
+                          <span>WhatsApp</span>
+                        </a>
 
                         <button
                           type="button"

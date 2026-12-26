@@ -4,6 +4,7 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  MessageCircle,
   Shield,
   ShieldCheck,
   X,
@@ -11,6 +12,18 @@ import {
 import { useState, type FormEvent } from 'react';
 import { isSuperAdminEmail } from '../lib/firebase';
 import { SAAS_PLANS, useAuthStore } from '../store/useAuthStore';
+
+const SUPER_ADMIN_WHATSAPP = '573184849332';
+
+function buildWhatsAppLicenseUrl(
+  planName: string,
+  priceLabel: string,
+  userEmail: string,
+  userName: string,
+): string {
+  const message = `Hola! Quiero adquirir la licencia de ImpriFit:\n• Plan: ${planName} (${priceLabel})\n• Nombre: ${userName}\n• Correo de cuenta: ${userEmail}\n\nQuedo atento a los datos de pago para recibir mi código de activación.`;
+  return `https://wa.me/${SUPER_ADMIN_WHATSAPP}?text=${encodeURIComponent(message)}`;
+}
 
 export interface AuthGateModalProps {
   allowClose?: boolean;
@@ -409,17 +422,26 @@ export function AuthGateModal({
                       </ul>
                     </div>
 
-                    <div
-                      className={`mt-4 rounded-lg py-2 text-center text-[11px] font-semibold ${
-                        isActive
-                          ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border border-slate-800 bg-slate-900/80 text-slate-400'
-                      }`}
-                    >
-                      {isActive
-                        ? 'Plan activo ✓'
-                        : 'Solicita tu clave de activación abajo'}
-                    </div>
+                    {isActive ? (
+                      <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 py-2 text-center text-[11px] font-semibold text-emerald-300">
+                        Plan activo ✓
+                      </div>
+                    ) : (
+                      <a
+                        href={buildWhatsAppLicenseUrl(
+                          plan.name,
+                          `${plan.priceLabel} ${plan.billingPeriod}`,
+                          user.email,
+                          user.name,
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#25D366] py-2 text-xs font-bold text-slate-950 transition hover:brightness-110"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        <span>Solicitar por WhatsApp</span>
+                      </a>
+                    )}
                   </div>
                 );
               })}
@@ -434,6 +456,10 @@ export function AuthGateModal({
                 <KeyRound className="h-3.5 w-3.5 text-amber-400" />
                 <span>Activar clave de licencia ImpriFit</span>
               </div>
+              <p className="text-[11px] text-slate-400">
+                Apenas se confirme tu pago por WhatsApp (318 484 9332), el
+                administrador te enviará tu código para activarlo aquí.
+              </p>
               <div className="flex gap-2">
                 <input
                   type="text"

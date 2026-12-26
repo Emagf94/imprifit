@@ -6,6 +6,7 @@ import {
   HardDriveDownload,
   Layers,
   Loader2,
+  MessageCircle,
   MonitorDown,
   Printer,
   Share,
@@ -591,17 +592,30 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
                     </ul>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => void handleDownloadClick()}
-                    className={`mt-6 w-full rounded-xl py-2.5 text-xs font-bold transition ${
-                      isLifetime
-                        ? 'bg-gradient-to-r from-[#00AEEF] to-sky-400 text-slate-950 hover:brightness-110'
-                        : 'bg-white/10 text-white hover:bg-white/20'
-                    }`}
-                  >
-                    Descargar y activar
-                  </button>
+                  <div className="mt-6 space-y-2">
+                    <a
+                      href={`https://wa.me/573184849332?text=${encodeURIComponent(
+                        `Hola! Quiero adquirir el plan ${plan.name} (${plan.priceLabel} ${plan.billingPeriod}) de ImpriFit. ¿Me compartes los datos de pago para recibir mi código de licencia?`,
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#25D366] py-2.5 text-xs font-bold text-slate-950 transition hover:brightness-110"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span>Solicitar por WhatsApp</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadClick()}
+                      className={`w-full rounded-xl py-2 text-[11px] font-semibold transition ${
+                        isLifetime
+                          ? 'border border-[#00AEEF]/40 bg-[#00AEEF]/10 text-sky-200 hover:bg-[#00AEEF]/20'
+                          : 'border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      Descargar app primero
+                    </button>
+                  </div>
                 </div>
               );
             })}
