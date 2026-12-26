@@ -1,5 +1,13 @@
 import { removeBackground } from '@imgly/background-removal';
 import { autoTrim, type CropBounds } from '../utils/autoTrim';
+import {
+  getAiModelPublicPath,
+  installResilientAiFetch,
+} from '../utils/resilientAiFetch';
+
+// Patch worker fetch immediately for verified CacheStorage, concurrency throttling,
+// automatic retries, and same-origin / CDN multi-origin fallback.
+installResilientAiFetch();
 
 export type BgRemovalPhase = 'downloading' | 'processing';
 
@@ -51,31 +59,71 @@ function emitProgress(
   });
 }
 
+async function runModelInference(
+  jobId: string,
+  imageBlob: Blob,
+  model: 'isnet_fp16' | 'isnet_quint8',
+): Promise<Blob> {
+  return removeBackground(imageBlob, {
+    publicPath: getAiModelPublicPath(),
+    model,
+    device: 'cpu',
+    proxyToWorker: false,
+    output: {
+      format: 'image/png',
+      quality: 1,
+    },
+    progress: (key: string, current: number, total: number) => {
+      const isDownloading = key.startsWith('fetch:');
+      const phase: BgRemovalPhase = isDownloading
+        ? 'downloading'
+        : 'processing';
+      const ratio = total > 0 ? Math.min(1, current / total) : 0;
+
+      // Reserve 95% -> 100% of the processing phase for autoTrim.
+      const percentage = isDownloading ? ratio * 100 : ratio * 95;
+      emitProgress(jobId, percentage, phase);
+    },
+  });
+}
+
+function formatFriendlyError(error: unknown): string {
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : 'Error desconocido al recortar el fondo.';
+
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.onLine === false &&
+    /fetch|network|download|recurso|resource/i.test(raw)
+  ) {
+    return 'Sin conexión a internet para descargar el modelo IA por primera vez. Conéctate una vez para guardarlo en este equipo y luego funcionará 100% offline.';
+  }
+
+  if (/failed to fetch|networkerror|load failed|abort/i.test(raw)) {
+    return 'No se pudo descargar el modelo IA por una interrupción de red. Verifica tu conexión e inténtalo nuevamente (el progreso ya descargado queda guardado).';
+  }
+
+  return raw;
+}
+
 workerScope.onmessage = async (event: MessageEvent<BgRemovalWorkerRequest>) => {
   const { jobId, imageBlob } = event.data;
 
   try {
     emitProgress(jobId, 0, 'processing');
 
-    const removedBlob = await removeBackground(imageBlob, {
-      model: 'isnet_fp16',
-      proxyToWorker: false,
-      output: {
-        format: 'image/png',
-        quality: 1,
-      },
-      progress: (key: string, current: number, total: number) => {
-        const isDownloading = key.startsWith('fetch:');
-        const phase: BgRemovalPhase = isDownloading
-          ? 'downloading'
-          : 'processing';
-        const ratio = total > 0 ? current / total : 0;
-
-        // Reserve 95% -> 100% of the processing phase for autoTrim.
-        const percentage = isDownloading ? ratio * 100 : ratio * 95;
-        emitProgress(jobId, percentage, phase);
-      },
-    });
+    let removedBlob: Blob;
+    try {
+      removedBlob = await runModelInference(jobId, imageBlob, 'isnet_fp16');
+    } catch {
+      // Automatic lightweight fallback (44 MB quantized IS-Net) for slower networks or low-RAM devices.
+      emitProgress(jobId, 5, 'downloading');
+      removedBlob = await runModelInference(jobId, imageBlob, 'isnet_quint8');
+    }
 
     emitProgress(jobId, 95, 'processing');
     const trimmed = await autoTrim(removedBlob);
@@ -92,15 +140,10 @@ workerScope.onmessage = async (event: MessageEvent<BgRemovalWorkerRequest>) => {
       cropBounds: trimmed.cropBounds,
     });
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Error desconocido al recortar el fondo.';
-
     workerScope.postMessage({
       type: 'error',
       jobId,
-      message,
+      message: formatFriendlyError(error),
     });
   }
 };

@@ -1,4 +1,8 @@
 import { preload } from '@imgly/background-removal';
+import {
+  getAiModelPublicPath,
+  installResilientAiFetch,
+} from './resilientAiFetch';
 
 const AI_MODEL_INSTALLED_KEY = 'pliegolocal-ai-model-installed-v1';
 
@@ -74,11 +78,14 @@ export async function getAiInstallStatus(): Promise<AiInstallStatus> {
 export async function installAiModelPermanently(
   onProgress?: (percent: number, label: string) => void,
 ): Promise<AiInstallStatus> {
+  installResilientAiFetch();
   await requestPersistentStorage();
   onProgress?.(2, 'Solicitando almacenamiento permanente...');
 
   await preload({
+    publicPath: getAiModelPublicPath(),
     model: 'isnet_fp16',
+    device: 'cpu',
     proxyToWorker: false,
     progress: (key: string, current: number, total: number) => {
       const ratio = total > 0 ? Math.min(1, current / total) : 0;

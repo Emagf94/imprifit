@@ -10,6 +10,15 @@ const crossOriginIsolationHeaders = {
   'Cross-Origin-Embedder-Policy': 'unsafe-none',
 };
 
+const aiModelsDevProxy = {
+  '/ai-models': {
+    target: 'https://staticimgly.com',
+    changeOrigin: true,
+    rewrite: (path: string) =>
+      path.replace(/^\/ai-models/, '/@imgly/background-removal-data/1.7.0/dist'),
+  },
+};
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -61,8 +70,18 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,woff2}'],
+        navigateFallbackDenylist: [/^\/ai-models\//],
         runtimeCaching: [
+          {
+            // Let resilientAiFetch.ts own verified CacheStorage, retries & fallback
+            urlPattern: /^\/ai-models\/.*/i,
+            handler: 'NetworkOnly',
+          },
+          {
+            urlPattern: /^https:\/\/(?:[^/]+\.)?staticimgly\.com\/.*/i,
+            handler: 'NetworkOnly',
+          },
           {
             urlPattern: /\.(?:onnx|wasm)(?:\?.*)?$/i,
             handler: 'CacheFirst',
@@ -73,26 +92,12 @@ export default defineConfig({
                 maxAgeSeconds: ONE_YEAR_IN_SECONDS,
               },
               cacheableResponse: {
-                statuses: [0, 200],
+                statuses: [200],
               },
             },
           },
           {
-            urlPattern: /^https:\/\/(?:[^/]+\.)?staticimgly\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'pliegolocal-staticimgly-assets',
-              expiration: {
-                maxEntries: 128,
-                maxAgeSeconds: ONE_YEAR_IN_SECONDS,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-          {
-            urlPattern: /\.(?:bin|json)(?:\?.*)?$/i,
+            urlPattern: /(?:model\.json|\.bin)(?:\?.*)?$/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'imprifit-upscaler-weights',
@@ -101,7 +106,7 @@ export default defineConfig({
                 maxAgeSeconds: ONE_YEAR_IN_SECONDS,
               },
               cacheableResponse: {
-                statuses: [0, 200],
+                statuses: [200],
               },
             },
           },
@@ -146,8 +151,10 @@ export default defineConfig({
   },
   server: {
     headers: crossOriginIsolationHeaders,
+    proxy: aiModelsDevProxy,
   },
   preview: {
     headers: crossOriginIsolationHeaders,
+    proxy: aiModelsDevProxy,
   },
 });

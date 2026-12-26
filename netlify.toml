@@ -9,6 +9,12 @@
     Cross-Origin-Embedder-Policy = "unsafe-none"
 
 [[redirects]]
+  from = "/ai-models/*"
+  to = "https://staticimgly.com/@imgly/background-removal-data/1.7.0/dist/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

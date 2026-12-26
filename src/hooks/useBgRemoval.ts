@@ -30,6 +30,51 @@ export interface UseBgRemovalReturn extends BgRemovalSnapshot {
 const MIN_TRIMMED_SIZE_CM = 0.5;
 
 /**
+ * Reads a design's image Blob reliably, falling back to an HTMLImageElement +
+ * Canvas rasterization if `fetch(src)` fails on any browser/PWA edge case.
+ */
+async function readDesignBlobResilient(src: string): Promise<Blob> {
+  try {
+    const response = await fetch(src);
+    if (response.ok) {
+      const blob = await response.blob();
+      if (blob.size > 0) return blob;
+    }
+  } catch {
+    // Fall through to canvas fallback below
+  }
+
+  return new Promise<Blob>((resolve, reject) => {
+    const img = new window.Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, img.naturalWidth);
+      canvas.height = Math.max(1, img.naturalHeight);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('No se pudo inicializar el canvas para leer la imagen.'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0);
+      canvas.toBlob((blob) => {
+        canvas.width = 0;
+        canvas.height = 0;
+        if (blob && blob.size > 0) {
+          resolve(blob);
+        } else {
+          reject(new Error('No se pudo leer la imagen para quitar el fondo.'));
+        }
+      }, 'image/png');
+    };
+    img.onerror = () => {
+      reject(new Error('No se pudo cargar la imagen seleccionada.'));
+    };
+    img.src = src;
+  });
+}
+
+/**
  * Module-level singleton controller so only one ONNX/WASM worker and one
  * image-processing job run at a time across the entire application,
  * preventing RAM spikes.
@@ -126,12 +171,7 @@ class BgRemovalQueueController {
     });
 
     try {
-      const response = await fetch(design.src);
-      if (!response.ok) {
-        throw new Error(`No se pudo leer la imagen (${response.status}).`);
-      }
-
-      const imageBlob = await response.blob();
+      const imageBlob = await readDesignBlobResilient(design.src);
       const worker = this.ensureWorker();
       const payload: BgRemovalWorkerRequest = {
         jobId: nextJob.jobId,
