@@ -7,6 +7,7 @@ import {
   Loader2,
   Minus,
   Plus,
+  Shirt,
   Sparkles,
   Tag,
   Trash2,
@@ -34,6 +35,7 @@ import {
   PRINT_DPI,
   printPxToCm,
 } from '../utils/units';
+import { NamesNumbersModal } from './NamesNumbersModal';
 
 const ACCEPTED_MIME_TYPES = new Set([
   'image/png',
@@ -113,6 +115,7 @@ export function LeftSidebar() {
   const [batchCopies, setBatchCopies] = useState('4');
   const [batchOrderTag, setBatchOrderTag] = useState('');
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const [isNamesModalOpen, setIsNamesModalOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -482,6 +485,16 @@ export function LeftSidebar() {
             PNG, JPG, WEBP · Auto-trim integrado
           </p>
         </div>
+
+        {/* Sports Names & Numbers Batch Generator button */}
+        <button
+          type="button"
+          onClick={() => setIsNamesModalOpen(true)}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:text-sky-200"
+        >
+          <Shirt className="h-4 w-4" />
+          <span>Nombres y Números</span>
+        </button>
 
         {/* Clipboard paste toast */}
         {pasteNotice && (
@@ -862,6 +875,10 @@ export function LeftSidebar() {
           </ul>
         )}
       </div>
+
+      {isNamesModalOpen && (
+        <NamesNumbersModal onClose={() => setIsNamesModalOpen(false)} />
+      )}
     </aside>
   );
 }
