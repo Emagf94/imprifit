@@ -255,7 +255,7 @@ export function App() {
         setIsExporting(false);
       }
     },
-    [canExportToday, exportResult?.downloadUrl, recordExport],
+    [canExportToday, exportResult, recordExport],
   );
 
   const handlePrintWorkOrder = useCallback(() => {
