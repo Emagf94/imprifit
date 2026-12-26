@@ -370,7 +370,11 @@ export async function exportSheetToPng300Dpi(
   const lengthM = totalUsedLengthCm / 100;
   const formattedLengthM = lengthM.toFixed(2).replace('.', ',');
   const modalityLabel =
-    sheetConfig.modality === 'sublimation' ? 'Sublimación' : 'DTF';
+    sheetConfig.modality === 'sublimation'
+      ? 'Sublimación'
+      : sheetConfig.modality === 'uv'
+        ? 'DTF UV'
+        : 'DTF';
   const mirrorNote = sheetConfig.mirrorExport ? ' (Espejo)' : '';
 
   const providerSummaryText =

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { autoNestDesigns } from '../utils/nesting';
 import { calculateEffectiveDpi, PRINT_DPI } from '../utils/units';
 
-export type PrintModality = 'dtf' | 'sublimation';
+export type PrintModality = 'dtf' | 'sublimation' | 'uv';
 
 export interface PrintProvider {
   id: string;

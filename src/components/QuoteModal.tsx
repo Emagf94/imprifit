@@ -109,7 +109,11 @@ export function QuoteModal({ onClose }: QuoteModalProps) {
 
   const whatsappMessage = useMemo(() => {
     const modality =
-      sheetConfig.modality === 'sublimation' ? 'Sublimación' : 'DTF';
+      sheetConfig.modality === 'sublimation'
+        ? 'Sublimación'
+        : sheetConfig.modality === 'uv'
+          ? 'DTF UV'
+          : 'DTF';
     const greeting = clientName.trim()
       ? `¡Hola ${clientName.trim()}! 👋`
       : '¡Hola! 👋';

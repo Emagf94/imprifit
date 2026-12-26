@@ -754,7 +754,7 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
             <Text
               x={0}
               y={-36 / viewport.scale}
-              text={`Pliego (${sheetConfig.modality === 'sublimation' ? 'Sublimación' : 'DTF'}): ${sheetConfig.widthCm} × ${sheetConfig.heightCm} cm (${sheetConfig.dpi} DPI)${sheetConfig.mirrorExport ? ' · Espejo' : ''}`}
+              text={`Pliego (${sheetConfig.modality === 'sublimation' ? 'Sublimación' : sheetConfig.modality === 'uv' ? 'DTF UV' : 'DTF'}): ${sheetConfig.widthCm} × ${sheetConfig.heightCm} cm (${sheetConfig.dpi} DPI)${sheetConfig.mirrorExport ? ' · Espejo' : ''}`}
               fontSize={12 / viewport.scale}
               fill={rulerTextFill}
               listening={false}

@@ -53,6 +53,14 @@ const SUBLIMATION_PRESETS: SheetPreset[] = [
   { id: 'custom', label: 'Personalizado' },
 ];
 
+const UV_PRESETS: SheetPreset[] = [
+  { id: 'uv-30x50', label: 'UV 30 × 50 cm (Medio metro)', widthCm: 30, heightCm: 50 },
+  { id: 'uv-30x100', label: 'UV 30 × 100 cm (Rollo 30)', widthCm: 30, heightCm: 100 },
+  { id: 'uv-60x100', label: 'UV 60 × 100 cm (Rollo 60)', widthCm: 60, heightCm: 100 },
+  { id: 'uv-a3', label: 'Hoja A3 UV (29.7 × 42 cm)', widthCm: 29.7, heightCm: 42 },
+  { id: 'custom', label: 'Personalizado' },
+];
+
 const BG_OPTIONS = [
   { value: 'transparent', label: 'Transparente' },
   { value: '#ffffff', label: 'Blanco' },
@@ -130,7 +138,11 @@ export function TopToolbar({
 
   const modality: PrintModality = sheetConfig.modality ?? 'dtf';
   const activePresets =
-    modality === 'sublimation' ? SUBLIMATION_PRESETS : DTF_PRESETS;
+    modality === 'sublimation'
+      ? SUBLIMATION_PRESETS
+      : modality === 'uv'
+        ? UV_PRESETS
+        : DTF_PRESETS;
 
   const activePresetId = forceCustomMode
     ? 'custom'
@@ -166,12 +178,19 @@ export function TopToolbar({
         heightCm: 100,
         mirrorExport: false,
       });
-    } else {
+    } else if (nextModality === 'sublimation') {
       updateSheetConfig({
         modality: 'sublimation',
         widthCm: 29.7,
         heightCm: 42,
         mirrorExport: true,
+      });
+    } else {
+      updateSheetConfig({
+        modality: 'uv',
+        widthCm: 30,
+        heightCm: 100,
+        mirrorExport: false,
       });
     }
   };
@@ -262,6 +281,17 @@ export function TopToolbar({
             }`}
           >
             Sublimación
+          </button>
+          <button
+            type="button"
+            onClick={() => handleModalityChange('uv')}
+            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+              modality === 'uv'
+                ? 'bg-violet-600 text-white shadow-sm'
+                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+            }`}
+          >
+            UV
           </button>
         </div>
 

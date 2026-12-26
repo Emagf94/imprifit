@@ -83,7 +83,11 @@ export async function printWorkOrderPdf(
   const thumbnailUrl = await renderSheetThumbnailDataUrl(sheetConfig, designs);
   const usedHeightCm = calculateUsedHeightCm(designs);
   const modalityLabel =
-    sheetConfig.modality === 'sublimation' ? 'Sublimación' : 'DTF';
+    sheetConfig.modality === 'sublimation'
+      ? 'Sublimación'
+      : sheetConfig.modality === 'uv'
+        ? 'DTF UV'
+        : 'DTF';
   const dateStr = new Date().toLocaleString('es-CO', {
     dateStyle: 'medium',
     timeStyle: 'short',
