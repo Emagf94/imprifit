@@ -17,6 +17,8 @@ import { autoTrim, type CropBounds } from './autoTrim';
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
+const LOW_MEM_FALLBACK_MODEL_ID = 'briaai/RMBG-1.4';
+
 export type BiRefNetPhase = 'downloading' | 'processing';
 
 export interface BiRefNetCutoutResult {
@@ -37,12 +39,15 @@ interface ProgressCallbackInfo {
   total?: number;
 }
 
-let currentModelKey: BgRemovalModelKey | null = null;
+type LoadedModelTag = BgRemovalModelKey | 'rmbg-fallback';
+
+let currentModelKey: LoadedModelTag | null = null;
 let currentModel: PreTrainedModel | null = null;
 let currentProcessor: Processor | null = null;
 let currentBackend: BgRemovalExecutionBackend | null = null;
 let cachedWebGpuSupport: boolean | null = null;
 let webGpuFailedAtRuntime = false;
+let wasmBiRefNetOom = false;
 
 /**
  * BiRefNet ONNX shaders require at least 17 storage buffers per shader stage.
@@ -108,41 +113,12 @@ export async function disposeCurrentBiRefNetModel(): Promise<void> {
   currentBackend = null;
 }
 
-async function loadBiRefNetModel(
-  modelKey: BgRemovalModelKey,
+function createDownloadProgressTracker(
   onProgress?: (progress: number, phase: BiRefNetPhase) => void,
-  onBackendDetected?: (backend: BgRemovalExecutionBackend) => void,
-): Promise<{
-  model: PreTrainedModel;
-  processor: Processor;
-  backend: BgRemovalExecutionBackend;
-}> {
-  if (
-    currentModel &&
-    currentProcessor &&
-    currentModelKey === modelKey &&
-    currentBackend
-  ) {
-    onBackendDetected?.(currentBackend);
-    return {
-      model: currentModel,
-      processor: currentProcessor,
-      backend: currentBackend,
-    };
-  }
-
-  // Explicitly dispose previous model when switching between 'lite' and 'full'
-  if (currentModel && currentModelKey !== modelKey) {
-    await disposeCurrentBiRefNetModel();
-  }
-
-  const spec = BG_REMOVAL_MODELS[modelKey];
-  const hasWebGpu = await detectWebGpuSupport();
-
-  // Track aggregate download progress across files (config, preprocessor, ONNX weights)
+) {
   const fileTotals = new Map<string, { loaded: number; total: number }>();
 
-  const progressCallback = (info: ProgressCallbackInfo) => {
+  return (info: ProgressCallbackInfo) => {
     if (info.status === 'progress' && info.file) {
       if (
         typeof info.loaded === 'number' &&
@@ -168,8 +144,115 @@ async function loadBiRefNetModel(
       onProgress?.(2, 'downloading');
     }
   };
+}
 
-  // Attempt WebGPU fp16 first when available, then WASM fp16, then WASM fp32.
+/**
+ * Loads the ultra-lightweight 42 MB q8 studio matting model (briaai/RMBG-1.4)
+ * when a CPU/WASM32 device exceeds its 2 GB linear memory ceiling with BiRefNet.
+ */
+async function loadRmbgFallbackModel(
+  onProgress?: (progress: number, phase: BiRefNetPhase) => void,
+  onBackendDetected?: (backend: BgRemovalExecutionBackend) => void,
+): Promise<{
+  model: PreTrainedModel;
+  processor: Processor;
+  backend: BgRemovalExecutionBackend;
+}> {
+  if (
+    currentModel &&
+    currentProcessor &&
+    currentModelKey === 'rmbg-fallback' &&
+    currentBackend
+  ) {
+    onBackendDetected?.(currentBackend);
+    return {
+      model: currentModel,
+      processor: currentProcessor,
+      backend: currentBackend,
+    };
+  }
+
+  if (currentModel) {
+    await disposeCurrentBiRefNetModel();
+  }
+
+  const progressCallback = createDownloadProgressTracker(onProgress);
+  onBackendDetected?.('wasm');
+
+  const loadedModel = await AutoModel.from_pretrained(
+    LOW_MEM_FALLBACK_MODEL_ID,
+    {
+      device: 'wasm',
+      dtype: 'q8',
+      progress_callback: progressCallback,
+      session_options: {
+        enableCpuMemArena: false,
+        enableMemPattern: false,
+        executionMode: 'sequential',
+      },
+    },
+  );
+
+  const loadedProcessor = await AutoProcessor.from_pretrained(
+    LOW_MEM_FALLBACK_MODEL_ID,
+    { progress_callback: progressCallback },
+  );
+
+  currentModel = loadedModel;
+  currentProcessor = loadedProcessor;
+  currentModelKey = 'rmbg-fallback';
+  currentBackend = 'wasm';
+  onBackendDetected?.('wasm');
+
+  return {
+    model: loadedModel,
+    processor: loadedProcessor,
+    backend: 'wasm',
+  };
+}
+
+async function loadBiRefNetModel(
+  modelKey: BgRemovalModelKey,
+  onProgress?: (progress: number, phase: BiRefNetPhase) => void,
+  onBackendDetected?: (backend: BgRemovalExecutionBackend) => void,
+): Promise<{
+  model: PreTrainedModel;
+  processor: Processor;
+  backend: BgRemovalExecutionBackend;
+  isRmbgFallback: boolean;
+}> {
+  const hasWebGpu = await detectWebGpuSupport();
+
+  // If this CPU/WASM32 device previously hit std::bad_alloc with BiRefNet, go straight to RMBG-1.4 q8.
+  if (!hasWebGpu && wasmBiRefNetOom) {
+    const rmbg = await loadRmbgFallbackModel(onProgress, onBackendDetected);
+    return { ...rmbg, isRmbgFallback: true };
+  }
+
+  if (
+    currentModel &&
+    currentProcessor &&
+    currentModelKey === modelKey &&
+    currentBackend
+  ) {
+    onBackendDetected?.(currentBackend);
+    return {
+      model: currentModel,
+      processor: currentProcessor,
+      backend: currentBackend,
+      isRmbgFallback: false,
+    };
+  }
+
+  // Explicitly dispose previous model when switching between 'lite' and 'full'
+  if (currentModel && currentModelKey !== modelKey) {
+    await disposeCurrentBiRefNetModel();
+  }
+
+  const spec = BG_REMOVAL_MODELS[modelKey];
+  const progressCallback = createDownloadProgressTracker(onProgress);
+
+  // Attempt WebGPU fp16 first when available, then low-memory WASM fp16, then WASM fp32.
   const attempts: Array<{
     device: BgRemovalExecutionBackend;
     dtype: 'fp16' | 'fp32';
@@ -195,6 +278,15 @@ async function loadBiRefNetModel(
         device: attempt.device,
         dtype: attempt.dtype,
         progress_callback: progressCallback,
+        ...(attempt.device === 'wasm'
+          ? {
+              session_options: {
+                enableCpuMemArena: false,
+                enableMemPattern: false,
+                executionMode: 'sequential',
+              },
+            }
+          : {}),
       });
       chosenBackend = attempt.device;
       break;
@@ -204,6 +296,13 @@ async function loadBiRefNetModel(
   }
 
   if (!loadedModel) {
+    // If BiRefNet couldn't even load into WASM32 memory, fall back cleanly to 42 MB RMBG-1.4 q8.
+    const msg = lastError instanceof Error ? lastError.message : String(lastError);
+    if (/bad_alloc|out of memory|oom|allocation|memory/i.test(msg)) {
+      wasmBiRefNetOom = true;
+      const rmbg = await loadRmbgFallbackModel(onProgress, onBackendDetected);
+      return { ...rmbg, isRmbgFallback: true };
+    }
     throw lastError instanceof Error
       ? lastError
       : new Error(
@@ -225,6 +324,7 @@ async function loadBiRefNetModel(
     model: loadedModel,
     processor: loadedProcessor,
     backend: chosenBackend,
+    isRmbgFallback: false,
   };
 }
 
@@ -325,7 +425,7 @@ export async function runBiRefNetCutout(
   onProgress?: (progress: number, phase: BiRefNetPhase) => void,
   onBackendDetected?: (backend: BgRemovalExecutionBackend) => void,
 ): Promise<BiRefNetCutoutResult> {
-  const { model, processor, backend } = await loadBiRefNetModel(
+  const { model, processor, backend, isRmbgFallback } = await loadBiRefNetModel(
     modelKey,
     onProgress,
     onBackendDetected,
@@ -333,36 +433,61 @@ export async function runBiRefNetCutout(
 
   onProgress?.(20, 'processing');
 
-  // Read original image for BiRefNet preprocessor
+  // Read original image for preprocessor
   const image = await RawImage.fromBlob(imageBlob);
   const { pixel_values } = await processor(image);
 
   onProgress?.(45, 'processing');
 
-  // Run BiRefNet forward pass; if WebGPU fails at OrtRun() (e.g., shader limits / VRAM),
-  // automatically dispose, switch to WASM (already cached), and re-run seamlessly.
-  type BiRefNetOutputs = Record<
-    string,
-    {
-      0?: {
-        sigmoid: () => {
-          mul: (v: number) => {
-            to: (dtype: 'uint8') => {
-              data: Uint8Array | Uint8ClampedArray;
-              dims: number[];
-            };
+  type MaskTensorLike = {
+    0?: {
+      sigmoid: () => {
+        mul: (v: number) => {
+          to: (dtype: 'uint8') => {
+            data: Uint8Array | Uint8ClampedArray;
+            dims: number[];
           };
         };
       };
-    }
-  >;
+      mul: (v: number) => {
+        to: (dtype: 'uint8') => {
+          data: Uint8Array | Uint8ClampedArray;
+          dims: number[];
+        };
+      };
+    };
+  };
+
+  type ModelOutputs = Record<string, MaskTensorLike>;
 
   let activeBackend = backend;
-  let outputs: BiRefNetOutputs;
+  let usedRmbgFallback = isRmbgFallback;
+  let outputs: ModelOutputs;
+
+  const runRmbgSafeFallback = async (): Promise<ModelOutputs> => {
+    wasmBiRefNetOom = true;
+    await disposeCurrentBiRefNetModel();
+    onProgress?.(10, 'downloading');
+    const rmbg = await loadRmbgFallbackModel(onProgress, onBackendDetected);
+    activeBackend = rmbg.backend;
+    usedRmbgFallback = true;
+    const rmbgInputs = await rmbg.processor(image);
+    onProgress?.(60, 'processing');
+    return (await rmbg.model({ input: rmbgInputs.pixel_values })) as ModelOutputs;
+  };
 
   try {
-    outputs = (await model({ input_image: pixel_values })) as BiRefNetOutputs;
+    outputs = (
+      usedRmbgFallback
+        ? await model({ input: pixel_values })
+        : await model({ input_image: pixel_values })
+    ) as ModelOutputs;
   } catch (inferenceErr) {
+    const errMsg =
+      inferenceErr instanceof Error
+        ? inferenceErr.message
+        : String(inferenceErr);
+
     if (activeBackend === 'webgpu') {
       webGpuFailedAtRuntime = true;
       cachedWebGpuSupport = false;
@@ -370,17 +495,39 @@ export async function runBiRefNetCutout(
       onBackendDetected?.('wasm');
       onProgress?.(30, 'processing');
 
-      const wasmLoaded = await loadBiRefNetModel(
-        modelKey,
-        onProgress,
-        onBackendDetected,
-      );
-      activeBackend = wasmLoaded.backend;
-      const wasmInputs = await wasmLoaded.processor(image);
-      onProgress?.(55, 'processing');
-      outputs = (await wasmLoaded.model({
-        input_image: wasmInputs.pixel_values,
-      })) as BiRefNetOutputs;
+      try {
+        const wasmLoaded = await loadBiRefNetModel(
+          modelKey,
+          onProgress,
+          onBackendDetected,
+        );
+        activeBackend = wasmLoaded.backend;
+        usedRmbgFallback = wasmLoaded.isRmbgFallback;
+        const wasmInputs = await wasmLoaded.processor(image);
+        onProgress?.(55, 'processing');
+        outputs = (
+          usedRmbgFallback
+            ? await wasmLoaded.model({ input: wasmInputs.pixel_values })
+            : await wasmLoaded.model({ input_image: wasmInputs.pixel_values })
+        ) as ModelOutputs;
+      } catch (wasmErr) {
+        const wasmMsg =
+          wasmErr instanceof Error ? wasmErr.message : String(wasmErr);
+        if (
+          !usedRmbgFallback &&
+          /bad_alloc|out of memory|oom|allocation|memory/i.test(wasmMsg)
+        ) {
+          outputs = await runRmbgSafeFallback();
+        } else {
+          throw wasmErr;
+        }
+      }
+    } else if (
+      !usedRmbgFallback &&
+      /bad_alloc|out of memory|oom|allocation|memory/i.test(errMsg)
+    ) {
+      // WASM32 hit its 2 GB heap limit running BiRefNet -> seamlessly switch to 42 MB RMBG-1.4 q8
+      outputs = await runRmbgSafeFallback();
     } else {
       throw inferenceErr;
     }
@@ -388,13 +535,17 @@ export async function runBiRefNetCutout(
 
   onProgress?.(78, 'processing');
 
-  const outputTensor =
-    outputs.output_image ?? Object.values(outputs)[0];
+  const outputTensor = usedRmbgFallback
+    ? (outputs.output ?? Object.values(outputs)[0])
+    : (outputs.output_image ?? Object.values(outputs)[0]);
   if (!outputTensor || !outputTensor[0]) {
-    throw new Error('BiRefNet no devolvió una máscara de segmentación válida.');
+    throw new Error('El modelo IA no devolvió una máscara de segmentación válida.');
   }
 
-  const maskTensor = outputTensor[0].sigmoid().mul(255).to('uint8');
+  // RMBG-1.4 outputs [0, 1] probabilities directly; BiRefNet outputs logits requiring sigmoid().
+  const maskTensor = usedRmbgFallback
+    ? outputTensor[0].mul(255).to('uint8')
+    : outputTensor[0].sigmoid().mul(255).to('uint8');
   const dims = maskTensor.dims;
   const maskHeight = dims[dims.length - 2] ?? 1024;
   const maskWidth = dims[dims.length - 1] ?? 1024;
