@@ -10,6 +10,8 @@ const AUTOSAVE_DEBOUNCE_MS = 400;
 
 export interface StoredDesignMetadata {
   id: string;
+  groupId?: string;
+  orderTag?: string;
   name: string;
   assetId: string;
   originalAssetId?: string;
@@ -114,6 +116,8 @@ export async function saveProjectToIndexedDb(
 
       storedDesigns.push({
         id: item.id,
+        groupId: item.groupId,
+        orderTag: item.orderTag,
         name: item.name,
         assetId,
         originalAssetId,
@@ -178,6 +182,8 @@ export async function hydrateProjectFromIndexedDb(): Promise<boolean> {
 
     restoredDesigns.push({
       id: meta.id,
+      groupId: meta.groupId ?? meta.id,
+      orderTag: meta.orderTag,
       name: meta.name,
       assetId: meta.assetId,
       src,

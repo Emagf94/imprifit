@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { autoNestDesigns } from '../utils/nesting';
 import { calculateEffectiveDpi, PRINT_DPI } from '../utils/units';
 
 export type PrintModality = 'dtf' | 'sublimation';
@@ -24,6 +25,10 @@ export interface SheetConfig {
 
 export interface DesignItem {
   id: string;
+  /** Groups copies of the same artwork together for sidebar copy-count management. */
+  groupId?: string;
+  /** Optional customer/order label (e.g., "Juan"). */
+  orderTag?: string;
   name: string;
   /** Optional IndexedDB (Dexie) asset key for offline persistence. */
   assetId?: string;
@@ -68,7 +73,14 @@ export interface SheetState {
   updateSheetConfig: (updates: Partial<SheetConfig>) => void;
   addDesign: (design: NewDesignInput) => DesignItem;
   updateDesign: (id: string, updates: Partial<Omit<DesignItem, 'id'>>) => void;
+  updateGroup: (
+    groupId: string,
+    updates: Partial<Omit<DesignItem, 'id' | 'groupId'>>,
+  ) => void;
+  setGroupCopies: (groupId: string, targetCount: number) => void;
+  fillGapWithGroup: (groupId: string) => number;
   removeDesign: (id: string) => void;
+  removeGroups: (groupIds: string[]) => void;
   duplicateDesign: (id: string) => DesignItem | null;
   selectDesign: (id: string | null) => void;
   setDesigns: (designs: DesignItem[]) => void;
@@ -93,6 +105,14 @@ function generateDesignId(): string {
   return `design-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function roundTwo(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export function getDesignGroupId(item: DesignItem): string {
+  return item.groupId ?? item.id;
+}
+
 function computeItemEffectiveDpi(
   naturalWidth: number,
   naturalHeight: number,
@@ -104,6 +124,22 @@ function computeItemEffectiveDpi(
   if (dpiX === 0) return dpiY;
   if (dpiY === 0) return dpiX;
   return Math.min(dpiX, dpiY);
+}
+
+function createCopyOf(
+  template: DesignItem,
+  groupId: string,
+  xCm: number,
+  yCm: number,
+): DesignItem {
+  return {
+    ...template,
+    id: generateDesignId(),
+    groupId,
+    xCm: roundTwo(xCm),
+    yCm: roundTwo(yCm),
+    isProcessingBg: false,
+  };
 }
 
 export const useSheetStore = create<SheetState>((set, get) => ({
@@ -120,6 +156,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
     })),
 
   addDesign: (input) => {
+    const id = input.id ?? generateDesignId();
     const effectiveDpi =
       input.effectiveDpi ??
       computeItemEffectiveDpi(
@@ -131,7 +168,8 @@ export const useSheetStore = create<SheetState>((set, get) => ({
 
     const newItem: DesignItem = {
       ...input,
-      id: input.id ?? generateDesignId(),
+      id,
+      groupId: input.groupId ?? id,
       effectiveDpi,
     };
 
@@ -150,11 +188,137 @@ export const useSheetStore = create<SheetState>((set, get) => ({
       ),
     })),
 
+  updateGroup: (groupId, updates) =>
+    set((state) => ({
+      designs: state.designs.map((item) =>
+        getDesignGroupId(item) === groupId ? { ...item, ...updates } : item,
+      ),
+    })),
+
+  setGroupCopies: (groupId, targetCount) => {
+    const safeCount = Math.max(1, Math.min(200, Math.floor(targetCount)));
+    const { designs, sheetConfig, selectedId } = get();
+    const groupItems = designs.filter(
+      (item) => getDesignGroupId(item) === groupId,
+    );
+    if (groupItems.length === 0 || groupItems.length === safeCount) return;
+
+    if (safeCount < groupItems.length) {
+      const toRemove = new Set(
+        groupItems.slice(safeCount).map((item) => item.id),
+      );
+      const nextDesigns = designs.filter((item) => !toRemove.has(item.id));
+      set({
+        designs: nextDesigns,
+        selectedId:
+          selectedId && toRemove.has(selectedId)
+            ? (groupItems[0]?.id ?? null)
+            : selectedId,
+      });
+      return;
+    }
+
+    const template = groupItems[groupItems.length - 1];
+    const extraCount = safeCount - groupItems.length;
+    const stepX = template.widthCm + Math.max(sheetConfig.spacingCm, 0.5);
+    const stepY = template.heightCm + Math.max(sheetConfig.spacingCm, 0.5);
+    const maxX = Math.max(0, sheetConfig.widthCm - template.widthCm);
+    const maxY = Math.max(0, sheetConfig.heightCm - template.heightCm);
+
+    let cursorX = template.xCm;
+    let cursorY = template.yCm;
+    const added: DesignItem[] = [];
+
+    for (let i = 0; i < extraCount; i++) {
+      cursorX += stepX;
+      if (cursorX > maxX) {
+        cursorX = Math.min(sheetConfig.marginCm, maxX);
+        cursorY = Math.min(cursorY + stepY, maxY);
+      }
+      added.push(createCopyOf(template, groupId, cursorX, cursorY));
+    }
+
+    set({ designs: [...designs, ...added] });
+  },
+
+  fillGapWithGroup: (groupId) => {
+    const { designs, sheetConfig } = get();
+    const groupItems = designs.filter(
+      (item) => getDesignGroupId(item) === groupId,
+    );
+    if (groupItems.length === 0) return 0;
+
+    const template = groupItems[0];
+    const itemArea = Math.max(0.25, template.widthCm * template.heightCm);
+    const sheetArea = sheetConfig.widthCm * sheetConfig.heightCm;
+    const usedArea = designs.reduce(
+      (sum, item) => sum + item.widthCm * item.heightCm,
+      0,
+    );
+    const remainingArea = Math.max(0, sheetArea - usedArea);
+    const upperBound = Math.min(
+      120,
+      Math.max(1, Math.floor(remainingArea / itemArea) + 2),
+    );
+
+    // Binary search for the exact maximum number of additional copies that fit.
+    let low = 1;
+    let high = upperBound;
+    let bestCount = 0;
+    let bestDesigns: DesignItem[] | null = null;
+
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const trialCopies: DesignItem[] = [];
+      for (let i = 0; i < mid; i++) {
+        trialCopies.push(createCopyOf(template, groupId, 0, 0));
+      }
+      const trialList = [...designs, ...trialCopies];
+      const result = autoNestDesigns(sheetConfig, trialList);
+
+      if (result.unfittedCount === 0) {
+        bestCount = mid;
+        const placementMap = new Map(
+          result.placements.map((p) => [p.id, p]),
+        );
+        bestDesigns = trialList.map((item) => {
+          const p = placementMap.get(item.id);
+          return p
+            ? { ...item, xCm: p.xCm, yCm: p.yCm, rotation: p.rotation }
+            : item;
+        });
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+
+    if (bestCount > 0 && bestDesigns) {
+      set({ designs: bestDesigns });
+    }
+
+    return bestCount;
+  },
+
   removeDesign: (id) =>
     set((state) => ({
       designs: state.designs.filter((item) => item.id !== id),
       selectedId: state.selectedId === id ? null : state.selectedId,
     })),
+
+  removeGroups: (groupIds) => {
+    const idSet = new Set(groupIds);
+    set((state) => {
+      const nextDesigns = state.designs.filter(
+        (item) => !idSet.has(getDesignGroupId(item)),
+      );
+      const stillSelected = nextDesigns.some((d) => d.id === state.selectedId);
+      return {
+        designs: nextDesigns,
+        selectedId: stillSelected ? state.selectedId : null,
+      };
+    });
+  },
 
   duplicateDesign: (id) => {
     const { designs, sheetConfig } = get();
@@ -165,14 +329,12 @@ export const useSheetStore = create<SheetState>((set, get) => ({
     const maxX = Math.max(0, sheetConfig.widthCm - original.widthCm);
     const maxY = Math.max(0, sheetConfig.heightCm - original.heightCm);
 
-    const copy: DesignItem = {
-      ...original,
-      id: generateDesignId(),
-      name: `${original.name} (copia)`,
-      xCm: Math.min(original.xCm + offsetCm, maxX),
-      yCm: Math.min(original.yCm + offsetCm, maxY),
-      isProcessingBg: false,
-    };
+    const copy = createCopyOf(
+      original,
+      getDesignGroupId(original),
+      Math.min(original.xCm + offsetCm, maxX),
+      Math.min(original.yCm + offsetCm, maxY),
+    );
 
     set((state) => ({
       designs: [...state.designs, copy],
