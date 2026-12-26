@@ -175,16 +175,14 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
       {/* Top Navigation */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#080d1a]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <a href="#inicio" className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-slate-950 p-1 ring-1 ring-white/10">
-              <img
-                src="/logo-imprifit.png"
-                alt="ImpriFit"
-                className="h-full w-full object-contain"
-              />
-            </div>
+          <a href="#inicio" className="flex items-center gap-3">
+            <img
+              src="/logo-imprifit.png"
+              alt="ImpriFit"
+              className="animate-logo-float h-12 w-12 object-contain"
+            />
             <div>
-              <span className="block text-base font-bold tracking-tight text-white">
+              <span className="block text-lg font-extrabold tracking-tight text-white">
                 ImpriFit
               </span>
               <span className="block text-[10px] font-medium text-slate-400">
@@ -288,11 +286,11 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
             <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0d1428]/90 p-6 shadow-[0_25px_80px_rgba(0,0,0,0.65)] backdrop-blur">
               {/* Mock app topbar */}
               <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-4">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-3">
                   <img
                     src="/logo-imprifit.png"
                     alt="Logo ImpriFit"
-                    className="h-9 w-9 rounded-lg object-contain"
+                    className="animate-logo-float h-14 w-14 object-contain"
                   />
                   <div>
                     <p className="text-xs font-bold text-white">
@@ -618,7 +616,7 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
             <img
               src="/logo-imprifit.png"
               alt="ImpriFit"
-              className="mx-auto h-16 w-16 rounded-2xl object-contain"
+              className="animate-logo-float mx-auto h-24 w-24 object-contain"
             />
             <h2 className="mt-4 text-2xl font-extrabold text-white sm:text-3xl">
               Lleva ImpriFit a tu taller hoy mismo

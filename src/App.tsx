@@ -186,11 +186,11 @@ export function App() {
   // Gate 2: Wait for Firebase Auth initialization before showing app or login.
   if (!authReady) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-slate-950 text-slate-200">
+      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-slate-950 text-slate-200">
         <img
           src="/logo-imprifit.png"
           alt="ImpriFit"
-          className="h-14 w-14 object-contain"
+          className="animate-logo-float h-24 w-24 object-contain"
         />
         <div className="flex items-center gap-2 text-xs text-slate-400">
           <Loader2 className="h-4 w-4 animate-spin text-sky-400" />

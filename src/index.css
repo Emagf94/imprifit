@@ -145,11 +145,28 @@
   animation: shimmer-sweep 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+@keyframes logo-float-glow {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 0 12px rgba(0, 174, 239, 0.45));
+  }
+  50% {
+    transform: translateY(-6px) scale(1.04);
+    filter: drop-shadow(0 0 22px rgba(236, 0, 140, 0.55));
+  }
+}
+
+.animate-logo-float {
+  animation: logo-float-glow 3.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-aurora,
   .animate-aurora-slow,
   .animate-aurora-reverse,
   .animate-shimmer-sweep,
+  .animate-logo-float,
   .nanobanana-aurora,
   .nanobanana-scanline,
   .nanobanana-shimmer,

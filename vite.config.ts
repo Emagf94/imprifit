@@ -6,8 +6,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 const ONE_YEAR_IN_SECONDS = 60 * 60 * 24 * 365;
 
 const crossOriginIsolationHeaders = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'credentialless',
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+  'Cross-Origin-Embedder-Policy': 'unsafe-none',
 };
 
 // https://vite.dev/config/

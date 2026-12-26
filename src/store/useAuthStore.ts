@@ -141,7 +141,9 @@ function mapFirebaseError(error: unknown): Error {
   if (error instanceof Error) {
     const code = (error as { code?: string }).code ?? '';
     if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
-      return new Error('Correo o contraseña incorrectos.');
+      return new Error(
+        'Correo o contraseña incorrectos. Si aún no tienes cuenta, cambia a "Crear cuenta" o usa Google.',
+      );
     }
     if (code === 'auth/user-not-found') {
       return new Error('No existe una cuenta registrada con ese correo.');
@@ -224,7 +226,7 @@ async function syncUserProfileWithFirestore(
     const snap = await getDoc(userRef);
 
     if (!snap.exists()) {
-      await setDoc(userRef, defaultProfile);
+      await setDoc(userRef, defaultProfile, { merge: true });
       return defaultProfile;
     }
 
@@ -241,7 +243,7 @@ async function syncUserProfileWithFirestore(
     ) {
       plan = 'free';
       expiresAt = null;
-      await updateDoc(userRef, { plan, expiresAt, updatedAt: nowIso });
+      await setDoc(userRef, { plan, expiresAt, updatedAt: nowIso }, { merge: true });
     }
 
     const synced: UserProfile = {
@@ -256,16 +258,12 @@ async function syncUserProfileWithFirestore(
       updatedAt: nowIso,
     };
 
-    // Ensure Super Admin document always carries superadmin + lifetime in Firestore.
-    if (
-      isSuperAdmin &&
-      (data.role !== 'superadmin' || data.plan !== 'lifetime')
-    ) {
-      await setDoc(userRef, synced, { merge: true });
-    }
+    // Always persist latest name/email/updatedAt so Firestore stays in sync.
+    await setDoc(userRef, synced, { merge: true });
 
     return synced;
-  } catch {
+  } catch (err) {
+    console.error('[ImpriFit] Error sincronizando usuario en Firestore:', err);
     // Offline fallback: preserve cached profile if it matches this UID.
     const cached = useAuthStore.getState().user;
     if (cached && cached.uid === fbUser.uid) {
@@ -372,18 +370,15 @@ export const useAuthStore = create<AuthState>()(
       },
 
       loginWithGoogle: async () => {
+        set({ authError: null });
         try {
-          // When Cross-Origin-Opener-Policy: same-origin is active (required for
-          // SharedArrayBuffer/WASM), browser security severs window.opener and breaks
-          // OAuth popups. Use full-page redirect flow instead.
-          if (typeof window !== 'undefined' && window.crossOriginIsolated) {
-            await signInWithRedirect(firebaseAuth, googleAuthProvider);
-            return;
-          }
-
+          googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
           const cred = await signInWithPopup(firebaseAuth, googleAuthProvider);
-          const profile = await syncUserProfileWithFirestore(cred.user);
-          set({ user: profile, authReady: true });
+          const immediate = buildImmediateProfile(cred.user);
+          set({ user: immediate, authReady: true, authError: null });
+          void syncUserProfileWithFirestore(cred.user).then((profile) => {
+            set({ user: profile });
+          });
         } catch (error) {
           const code = (error as { code?: string })?.code ?? '';
           if (
@@ -393,7 +388,9 @@ export const useAuthStore = create<AuthState>()(
             await signInWithRedirect(firebaseAuth, googleAuthProvider);
             return;
           }
-          throw mapFirebaseError(error);
+          const mapped = mapFirebaseError(error);
+          set({ authError: mapped.message });
+          throw mapped;
         }
       },
 

@@ -130,16 +130,19 @@ export function AuthGateModal({
         {!user ? (
           /* Firebase Auth Screen */
           <div className="mx-auto max-w-sm space-y-5 py-2">
-            <div className="space-y-2 text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-slate-950 p-2 ring-1 ring-slate-700">
+            <div className="space-y-3 text-center">
+              <div className="relative mx-auto flex h-28 w-28 items-center justify-center">
+                <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-[#00AEEF]/30 via-[#EC008C]/25 to-[#FFF200]/20 blur-2xl" />
                 <img
                   src="/logo-imprifit.png"
                   alt="Logo ImpriFit"
-                  className="h-full w-full object-contain"
+                  className="animate-logo-float relative h-24 w-24 object-contain"
                 />
               </div>
-              <h2 className="text-lg font-bold text-white">
-                Accede a ImpriFit
+              <h2 className="text-xl font-bold text-white">
+                {authTab === 'login'
+                  ? 'Ingresa a ImpriFit'
+                  : 'Crea tu cuenta en ImpriFit'}
               </h2>
               <p className="text-xs text-slate-400">
                 Inicia sesión con tu cuenta de Firebase para validar tu licencia
@@ -187,6 +190,7 @@ export function AuthGateModal({
                   </span>
                   <input
                     type="text"
+                    required
                     placeholder="Ej. Taller DTF Sur"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -248,9 +252,35 @@ export function AuthGateModal({
               type="button"
               disabled={isBusy}
               onClick={() => void handleGoogleSignIn()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950 py-2 text-xs font-medium text-slate-100 transition hover:bg-slate-800 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-slate-700 bg-white px-4 py-2.5 text-xs font-semibold text-slate-900 shadow-sm transition hover:bg-slate-100 disabled:opacity-60"
             >
-              <span>Continuar con Google</span>
+              {isBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin text-slate-700" />
+              ) : (
+                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.29v3.1A12 12 0 0 0 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.29 14.29A7.2 7.2 0 0 1 4.91 12c0-.79.14-1.56.38-2.29v-3.1H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.39l4-3.1z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.61l4 3.1c.94-2.84 3.59-4.95 6.71-4.95z"
+                  />
+                </svg>
+              )}
+              <span>
+                {authTab === 'login'
+                  ? 'Ingresar con Google'
+                  : 'Registrarse con Google'}
+              </span>
             </button>
 
             {(feedback || authError) && (

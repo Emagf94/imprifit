@@ -162,13 +162,11 @@ export function TopToolbar({
       {/* Brand + Sheet Presets */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2.5 pr-2">
-          <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg bg-slate-950 p-1 ring-1 ring-slate-700/80">
-            <img
-              src="/logo-imprifit.png"
-              alt="Logo ImpriFit"
-              className="h-full w-full object-contain"
-            />
-          </div>
+          <img
+            src="/logo-imprifit.png"
+            alt="Logo ImpriFit"
+            className="animate-logo-float h-11 w-11 object-contain"
+          />
           <div>
             <h1 className="text-sm font-semibold leading-none tracking-tight text-white">
               ImpriFit
