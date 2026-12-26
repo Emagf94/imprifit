@@ -11,6 +11,7 @@ import {
   Image as KonvaImage,
   Label,
   Layer,
+  Line,
   Rect,
   Stage,
   Tag,
@@ -33,6 +34,13 @@ const WHEEL_ZOOM_FACTOR = 1.08;
 const FIT_PADDING_PX = 48;
 const LOW_DPI_THRESHOLD = 150;
 const MIN_DESIGN_PX = 5;
+
+const PREVIEW_BG_SWATCHES = [
+  { value: 'transparent', label: 'Cuadrícula transparente' },
+  { value: '#ffffff', label: 'Fondo blanco' },
+  { value: '#3f3f46', label: 'Fondo gris oscuro' },
+  { value: '#09090b', label: 'Fondo negro' },
+] as const;
 
 interface ViewportState {
   scale: number;
@@ -239,6 +247,7 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
   const selectedProviderId = useSheetStore((state) => state.selectedProviderId);
   const selectDesign = useSheetStore((state) => state.selectDesign);
   const updateDesign = useSheetStore((state) => state.updateDesign);
+  const updateSheetConfig = useSheetStore((state) => state.updateSheetConfig);
   const removeDesign = useSheetStore((state) => state.removeDesign);
   const duplicateDesign = useSheetStore((state) => state.duplicateDesign);
   const { isDark } = useTheme();
@@ -565,6 +574,25 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
     }
   }, [isPanning]);
 
+  const rulerTicksX = useMemo(() => {
+    const ticks: number[] = [];
+    for (let cm = 0; cm <= sheetConfig.widthCm; cm += 10) {
+      ticks.push(cm);
+    }
+    return ticks;
+  }, [sheetConfig.widthCm]);
+
+  const rulerTicksY = useMemo(() => {
+    const ticks: number[] = [];
+    for (let cm = 0; cm <= sheetConfig.heightCm; cm += 10) {
+      ticks.push(cm);
+    }
+    return ticks;
+  }, [sheetConfig.heightCm]);
+
+  const rulerStroke = isDark ? '#52525b' : '#a1a1aa';
+  const rulerTextFill = isDark ? '#a1a1aa' : '#52525b';
+
   const isTransparentBg = sheetConfig.backgroundColor === 'transparent';
 
   const cursorClass = isPanning
@@ -646,12 +674,86 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
 
             <Text
               x={0}
-              y={-22 / viewport.scale}
+              y={-36 / viewport.scale}
               text={`Pliego (${sheetConfig.modality === 'sublimation' ? 'Sublimación' : 'DTF'}): ${sheetConfig.widthCm} × ${sheetConfig.heightCm} cm (${sheetConfig.dpi} DPI)${sheetConfig.mirrorExport ? ' · Espejo' : ''}`}
               fontSize={12 / viewport.scale}
-              fill={isDark ? '#a1a1aa' : '#52525b'}
+              fill={rulerTextFill}
               listening={false}
             />
+
+            {/* Top horizontal ruler (every 10 cm) */}
+            <Line
+              points={[0, -4 / viewport.scale, sheetWidthPx, -4 / viewport.scale]}
+              stroke={rulerStroke}
+              strokeWidth={1 / viewport.scale}
+              listening={false}
+            />
+            {rulerTicksX.map((cm) => {
+              const px = cmToScreenPx(cm);
+              return (
+                <Label
+                  key={`rx-${cm}`}
+                  x={px}
+                  y={-18 / viewport.scale}
+                  listening={false}
+                >
+                  <Text
+                    text={`${cm}`}
+                    fontSize={9 / viewport.scale}
+                    fill={rulerTextFill}
+                    offsetX={cm >= 10 ? 5 / viewport.scale : 2.5 / viewport.scale}
+                  />
+                </Label>
+              );
+            })}
+            {rulerTicksX.map((cm) => {
+              const px = cmToScreenPx(cm);
+              return (
+                <Line
+                  key={`rxt-${cm}`}
+                  points={[px, -8 / viewport.scale, px, -2 / viewport.scale]}
+                  stroke={rulerStroke}
+                  strokeWidth={1 / viewport.scale}
+                  listening={false}
+                />
+              );
+            })}
+
+            {/* Left vertical ruler (every 10 cm) */}
+            <Line
+              points={[-4 / viewport.scale, 0, -4 / viewport.scale, sheetHeightPx]}
+              stroke={rulerStroke}
+              strokeWidth={1 / viewport.scale}
+              listening={false}
+            />
+            {rulerTicksY.map((cm) => {
+              const py = cmToScreenPx(cm);
+              return (
+                <Line
+                  key={`ryt-${cm}`}
+                  points={[-8 / viewport.scale, py, -2 / viewport.scale, py]}
+                  stroke={rulerStroke}
+                  strokeWidth={1 / viewport.scale}
+                  listening={false}
+                />
+              );
+            })}
+            {rulerTicksY.map((cm) => {
+              const py = cmToScreenPx(cm);
+              return (
+                <Text
+                  key={`ry-${cm}`}
+                  x={-28 / viewport.scale}
+                  y={py - 4.5 / viewport.scale}
+                  width={18 / viewport.scale}
+                  align="right"
+                  text={`${cm}`}
+                  fontSize={9 / viewport.scale}
+                  fill={rulerTextFill}
+                  listening={false}
+                />
+              );
+            })}
 
             {/* Yellow dashed paid-but-empty zone */}
             {emptyPaidZone && (
@@ -768,8 +870,49 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
         </div>
       )}
 
-      {/* Floating zoom & fit controls */}
-      <div className="absolute right-4 bottom-4 z-10 flex items-center gap-1 rounded-xl border border-zinc-200 bg-white/95 p-1.5 text-zinc-700 shadow-lg backdrop-blur dark:border-zinc-700/80 dark:bg-zinc-900/90 dark:text-zinc-200">
+      {/* Floating preview background swatches + zoom & fit controls */}
+      <div className="absolute right-4 bottom-4 z-10 flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white/95 p-1.5 text-zinc-700 shadow-lg backdrop-blur dark:border-zinc-700/80 dark:bg-zinc-900/90 dark:text-zinc-200">
+        {/* 4 circular preview background swatches (visual only, does not affect PNG transparency) */}
+        <div
+          className="flex items-center gap-1.5 px-1"
+          role="group"
+          aria-label="Fondo visual de previsualización"
+        >
+          {PREVIEW_BG_SWATCHES.map((swatch) => {
+            const active = sheetConfig.backgroundColor === swatch.value;
+            const isChecker = swatch.value === 'transparent';
+            return (
+              <button
+                key={swatch.value}
+                type="button"
+                title={`${swatch.label} (solo vista previa)`}
+                aria-label={swatch.label}
+                onClick={() =>
+                  updateSheetConfig({ backgroundColor: swatch.value })
+                }
+                className={`h-5 w-5 rounded-full border transition ${
+                  active
+                    ? 'scale-110 border-sky-500 ring-2 ring-sky-500/40'
+                    : 'border-zinc-300 hover:scale-105 dark:border-zinc-600'
+                }`}
+                style={
+                  isChecker
+                    ? {
+                        backgroundImage:
+                          'linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)',
+                        backgroundSize: '8px 8px',
+                        backgroundPosition: '0 0, 0 4px, 4px -4px, -4px 0px',
+                        backgroundColor: '#f8fafc',
+                      }
+                    : { backgroundColor: swatch.value }
+                }
+              />
+            );
+          })}
+        </div>
+
+        <div className="mx-0.5 h-5 w-px bg-zinc-200 dark:bg-zinc-700" />
+
         <button
           type="button"
           onClick={() => handleZoomByStep('out')}

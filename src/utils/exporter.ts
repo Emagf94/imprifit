@@ -1,4 +1,5 @@
 import type { DesignItem, SheetConfig } from '../store/useSheetStore';
+import { calculateUsedHeightCm } from './nesting';
 import { cmToPrintPx, PRINT_DPI } from './units';
 
 export const MAX_SAFE_CANVAS_SIDE_PX = 16000;
@@ -10,11 +11,21 @@ export interface ExportValidationResult {
   warningMessage?: string;
 }
 
+export interface ExportProgressUpdate {
+  percent: number;
+  stageText: string;
+}
+
 export interface ExportSheetResult {
   filename: string;
   widthPx: number;
   heightPx: number;
   sizeBytes: number;
+  totalCopies: number;
+  usedLengthM: number;
+  mirrored: boolean;
+  modalityLabel: string;
+  providerSummaryText: string;
 }
 
 /**
@@ -72,19 +83,18 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   anchor.click();
   document.body.removeChild(anchor);
 
-  // Defer revocation slightly so the browser starts downloading cleanly.
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**
- * Renders the full gang sheet onto a temporary 300 DPI <canvas> using each
- * design's full-resolution source image, converts it to a PNG Blob, and
- * triggers a local file download.
+ * Renders the full gang sheet onto a temporary 300 DPI transparent <canvas>
+ * (visual preview background never affects PNG transparency), applies horizontal
+ * mirror when `mirrorExport` is enabled, encodes to PNG Blob, and downloads it.
  */
 export async function exportSheetToPng300Dpi(
   sheetConfig: SheetConfig,
   designs: DesignItem[],
-  onProgress?: (percent: number) => void,
+  onProgress?: (update: ExportProgressUpdate) => void,
 ): Promise<ExportSheetResult> {
   if (designs.length === 0) {
     throw new Error('No hay diseños en el pliego para exportar.');
@@ -102,7 +112,10 @@ export async function exportSheetToPng300Dpi(
   }
 
   const { widthPx, heightPx } = validation;
-  onProgress?.(5);
+  onProgress?.({
+    percent: 4,
+    stageText: `Preparando diseños 0/${designs.length}...`,
+  });
 
   const canvas = document.createElement('canvas');
   canvas.width = widthPx;
@@ -118,12 +131,9 @@ export async function exportSheetToPng300Dpi(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
-  if (sheetConfig.backgroundColor !== 'transparent') {
-    ctx.fillStyle = sheetConfig.backgroundColor;
-    ctx.fillRect(0, 0, widthPx, heightPx);
-  }
+  // Always preserve real PNG transparency regardless of preview background swatch.
+  ctx.clearRect(0, 0, widthPx, heightPx);
 
-  // Apply horizontal mirror transform for sublimation transfer when enabled.
   if (sheetConfig.mirrorExport) {
     ctx.translate(widthPx, 0);
     ctx.scale(-1, 1);
@@ -146,11 +156,17 @@ export async function exportSheetToPng300Dpi(
     ctx.drawImage(image, 0, 0, itemWidthPx, itemHeightPx);
     ctx.restore();
 
-    const drawPercent = 10 + Math.round(((i + 1) / designs.length) * 70);
-    onProgress?.(drawPercent);
+    const drawPercent = 8 + Math.round(((i + 1) / designs.length) * 72);
+    onProgress?.({
+      percent: drawPercent,
+      stageText: `Preparando diseños ${i + 1}/${designs.length}...`,
+    });
   }
 
-  onProgress?.(85);
+  onProgress?.({
+    percent: 88,
+    stageText: 'Generando PNG a 300 DPI...',
+  });
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((result) => {
@@ -166,19 +182,36 @@ export async function exportSheetToPng300Dpi(
     }, 'image/png');
   });
 
-  // Release canvas memory immediately after encoding.
   canvas.width = 0;
   canvas.height = 0;
 
   const mirrorSuffix = sheetConfig.mirrorExport ? '-espejo' : '';
   const filename = `imprifit-${sheetConfig.widthCm}x${sheetConfig.heightCm}cm-300dpi${mirrorSuffix}.png`;
   triggerBlobDownload(blob, filename);
-  onProgress?.(100);
+
+  onProgress?.({
+    percent: 100,
+    stageText: '¡PNG generado correctamente!',
+  });
+
+  const usedHeightCm = calculateUsedHeightCm(designs);
+  const lengthM = Math.max(usedHeightCm, sheetConfig.heightCm) / 100;
+  const formattedLengthM = lengthM.toFixed(2).replace('.', ',');
+  const modalityLabel =
+    sheetConfig.modality === 'sublimation' ? 'Sublimación' : 'DTF';
+  const mirrorNote = sheetConfig.mirrorExport ? ' (Espejo)' : '';
+
+  const providerSummaryText = `${modalityLabel}${mirrorNote}: rollo de ${sheetConfig.widthCm} cm × ${formattedLengthM} m | 1 archivo PNG a 300 dpi · ${designs.length} copias`;
 
   return {
     filename,
     widthPx,
     heightPx,
     sizeBytes: blob.size,
+    totalCopies: designs.length,
+    usedLengthM: lengthM,
+    mirrored: Boolean(sheetConfig.mirrorExport),
+    modalityLabel,
+    providerSummaryText,
   };
 }

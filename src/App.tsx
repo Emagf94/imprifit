@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AiProcessingOverlay } from './components/AiProcessingOverlay';
 import { AuthGateModal } from './components/AuthGateModal';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
+import { ExportModal } from './components/ExportModal';
 import { LandingPage } from './components/LandingPage';
 import { LeftSidebar } from './components/LeftSidebar';
 import { ProfitabilityBar } from './components/ProfitabilityBar';
@@ -20,8 +21,11 @@ import { requestPersistentStorage } from './utils/aiModelManager';
 import {
   exportSheetToPng300Dpi,
   validateExportDimensions,
+  type ExportProgressUpdate,
+  type ExportSheetResult,
 } from './utils/exporter';
 import type { NestingResult } from './utils/nesting';
+import { printWorkOrderPdf } from './utils/workOrderPrint';
 
 interface WorkspaceAlert {
   type: 'warning' | 'success' | 'error';
@@ -46,7 +50,13 @@ export function App() {
 
   const [alert, setAlert] = useState<WorkspaceAlert | null>(null);
   const [isExporting, setIsExporting] = useState(false);
-  const [exportProgress, setExportProgress] = useState(0);
+  const [exportProgress, setExportProgress] = useState<ExportProgressUpdate>({
+    percent: 0,
+    stageText: 'Preparando diseños...',
+  });
+  const [exportResult, setExportResult] = useState<ExportSheetResult | null>(
+    null,
+  );
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isSuperAdminOpen, setIsSuperAdminOpen] = useState(false);
   const [isProvidersOpen, setIsProvidersOpen] = useState(false);
@@ -147,7 +157,11 @@ export function App() {
     }
 
     setIsExporting(true);
-    setExportProgress(0);
+    setExportResult(null);
+    setExportProgress({
+      percent: 0,
+      stageText: `Preparando diseños 0/${designs.length}...`,
+    });
     setAlert(null);
 
     try {
@@ -157,12 +171,7 @@ export function App() {
         setExportProgress,
       );
       recordExport();
-
-      const sizeMb = (result.sizeBytes / (1024 * 1024)).toFixed(2);
-      setAlert({
-        type: 'success',
-        message: `Exportado ${result.filename} (${result.widthPx} × ${result.heightPx} px · ${sizeMb} MB).`,
-      });
+      setExportResult(result);
     } catch (error) {
       setAlert({
         type: 'error',
@@ -173,9 +182,15 @@ export function App() {
       });
     } finally {
       setIsExporting(false);
-      setExportProgress(0);
     }
   }, [canExportToday, recordExport]);
+
+  const handlePrintWorkOrder = useCallback(() => {
+    const { sheetConfig, designs, providers, selectedProviderId } =
+      useSheetStore.getState();
+    const activeProvider = providers.find((p) => p.id === selectedProviderId);
+    void printWorkOrderPdf(sheetConfig, designs, activeProvider);
+  }, []);
 
   // Gate 1: Show ImpriFit marketing Landing Page with PWA download CTA until installed.
   if (!pwaAllowed) {
@@ -215,6 +230,7 @@ export function App() {
         onNestingComplete={handleNestingComplete}
         onNestingError={handleNestingError}
         onExport={() => void handleExportPng()}
+        onPrintWorkOrder={handlePrintWorkOrder}
         onOpenAccount={() => setIsAccountModalOpen(true)}
         onOpenSuperAdmin={() => setIsSuperAdminOpen(true)}
         isExporting={isExporting}
@@ -273,40 +289,14 @@ export function App() {
         <PropertiesPanel />
       </div>
 
-      {/* High-resolution export loading overlay */}
-      {isExporting && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Generando PNG 300 DPI"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/75 backdrop-blur-sm"
-        >
-          <div className="w-80 space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 text-center shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-              <Loader2 className="h-5 w-5 animate-spin" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
-                Generando PNG a 300 DPI...
-              </h2>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Renderizando diseños en máxima resolución local.
-              </p>
-            </div>
-            <div className="space-y-1">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all duration-200 dark:bg-emerald-400"
-                  style={{ width: `${exportProgress}%` }}
-                />
-              </div>
-              <p className="font-mono text-[11px] text-emerald-600 dark:text-emerald-300">
-                {exportProgress}%
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* High-resolution export progress & success modal */}
+      <ExportModal
+        isExporting={isExporting}
+        progress={exportProgress}
+        result={exportResult}
+        onClose={() => setExportResult(null)}
+        onPrintWorkOrder={handlePrintWorkOrder}
+      />
       {/* Account & Plan Modal when opened from toolbar */}
       {isAccountModalOpen && (
         <AuthGateModal

@@ -1,6 +1,7 @@
 import {
   Crown,
   Download,
+  FileText,
   FlipHorizontal2,
   LayoutGrid,
   Loader2,
@@ -77,6 +78,7 @@ export interface TopToolbarProps {
   onNestingComplete?: (result: NestingResult) => void;
   onNestingError?: (message: string) => void;
   onExport?: () => void;
+  onPrintWorkOrder?: () => void;
   onOpenAccount?: () => void;
   onOpenSuperAdmin?: () => void;
   isExporting?: boolean;
@@ -101,6 +103,7 @@ export function TopToolbar({
   onNestingComplete,
   onNestingError,
   onExport,
+  onPrintWorkOrder,
   onOpenAccount,
   onOpenSuperAdmin,
   isExporting = false,
@@ -461,6 +464,18 @@ export function TopToolbar({
               <span>Auto-Acomodar</span>
             </>
           )}
+        </button>
+
+        {/* Work Order PDF button */}
+        <button
+          type="button"
+          onClick={onPrintWorkOrder}
+          disabled={designs.length === 0}
+          title="Imprimir o guardar Hoja de trabajo (PDF) con miniatura, medidas y pedidos"
+          className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+        >
+          <FileText className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">Hoja PDF</span>
         </button>
 
         {/* Export PNG 300 DPI */}
