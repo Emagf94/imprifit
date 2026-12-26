@@ -23,10 +23,14 @@ export interface ProfitabilityBarProps {
 }
 
 function formatNumberEs(value: number, decimals = 2): string {
-  return value.toLocaleString('es-AR', {
+  return value.toLocaleString('es-CO', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
+}
+
+function formatCop(value: number): string {
+  return `$${Math.round(value).toLocaleString('es-CO')}`;
 }
 
 export function ProfitabilityBar({
@@ -92,7 +96,7 @@ export function ProfitabilityBar({
         ? Math.min(100, (designsAreaCm2 / paidAreaCm2) * 100)
         : 0;
 
-    const pricePerMeter = activeProvider?.pricePerMeter ?? 12;
+    const pricePerMeter = activeProvider?.pricePerMeter ?? 35000;
     const totalCost = designs.length > 0 ? billableMeters * pricePerMeter : 0;
     const costPerCopy = designs.length > 0 ? totalCost / designs.length : 0;
 
@@ -221,10 +225,10 @@ export function ProfitabilityBar({
             Costo estimado
           </p>
           <p className="font-mono text-xs font-extrabold text-sky-700 dark:text-sky-300">
-            ${formatNumberEs(metrics.totalCost)}
+            {formatCop(metrics.totalCost)}
           </p>
           <p className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-            ${formatNumberEs(metrics.costPerCopy)} / copia
+            {formatCop(metrics.costPerCopy)} / copia
           </p>
         </div>
       </div>

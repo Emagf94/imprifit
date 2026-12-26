@@ -23,10 +23,7 @@ export interface QuoteModalProps {
 type PricingStrategy = 'margin' | 'fixed-meter' | 'fixed-unit';
 
 function formatMoney(value: number): string {
-  return `$${value.toLocaleString('es-AR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return `$${Math.round(value).toLocaleString('es-CO')} COP`;
 }
 
 export function QuoteModal({ onClose }: QuoteModalProps) {
@@ -37,8 +34,8 @@ export function QuoteModal({ onClose }: QuoteModalProps) {
 
   const [strategy, setStrategy] = useState<PricingStrategy>('margin');
   const [marginPercent, setMarginPercent] = useState(50);
-  const [fixedPricePerMeter, setFixedPricePerMeter] = useState(20);
-  const [fixedPricePerUnit, setFixedPricePerUnit] = useState(1.5);
+  const [fixedPricePerMeter, setFixedPricePerMeter] = useState(55000);
+  const [fixedPricePerUnit, setFixedPricePerUnit] = useState(4500);
   const [extraCost, setExtraCost] = useState(0);
   const [extraLabel, setExtraLabel] = useState('Diseño / Estampado');
   const [clientName, setClientName] = useState('');
@@ -71,7 +68,7 @@ export function QuoteModal({ onClose }: QuoteModalProps) {
         : minMeters;
     const baseSheetCost =
       designs.length > 0
-        ? billableMeters * (activeProvider?.pricePerMeter ?? 12)
+        ? billableMeters * (activeProvider?.pricePerMeter ?? 35000)
         : 0;
 
     const safeExtra = Math.max(0, Number.isFinite(extraCost) ? extraCost : 0);
@@ -256,12 +253,12 @@ export function QuoteModal({ onClose }: QuoteModalProps) {
             {strategy === 'fixed-meter' && (
               <label className="space-y-1">
                 <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                  Precio de venta por metro ($)
+                  Precio de venta por metro (COP $)
                 </span>
                 <input
                   type="number"
                   min={0}
-                  step={1}
+                  step={1000}
                   value={fixedPricePerMeter}
                   onChange={(e) =>
                     setFixedPricePerMeter(Number(e.target.value) || 0)
@@ -274,12 +271,12 @@ export function QuoteModal({ onClose }: QuoteModalProps) {
             {strategy === 'fixed-unit' && (
               <label className="space-y-1">
                 <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                  Precio de venta por unidad ($)
+                  Precio de venta por unidad (COP $)
                 </span>
                 <input
                   type="number"
                   min={0}
-                  step={0.1}
+                  step={500}
                   value={fixedPricePerUnit}
                   onChange={(e) =>
                     setFixedPricePerUnit(Number(e.target.value) || 0)
@@ -291,12 +288,12 @@ export function QuoteModal({ onClose }: QuoteModalProps) {
 
             <label className="space-y-1">
               <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                Costo adicional ($) — opcional
+                Costo adicional (COP $) — opcional
               </span>
               <input
                 type="number"
                 min={0}
-                step={0.5}
+                step={1000}
                 value={extraCost}
                 onChange={(e) => setExtraCost(Number(e.target.value) || 0)}
                 className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"

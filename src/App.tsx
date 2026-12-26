@@ -144,7 +144,7 @@ export function App() {
         setAlert({
           type: 'warning',
           message:
-            'Alcanzaste el límite de 2 exportaciones diarias del plan gratuito. Activa Pro Mensual ($4.99) o Licencia de por vida ($29).',
+            'Alcanzaste el límite de 2 exportaciones diarias del plan gratuito. Activa Pro Mensual ($15.000 COP) o Licencia de por vida ($75.000 COP).',
         });
         setIsAccountModalOpen(true);
         return;

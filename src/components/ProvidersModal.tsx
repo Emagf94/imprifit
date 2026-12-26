@@ -21,10 +21,7 @@ export interface ProvidersModalProps {
 }
 
 function formatMoney(value: number): string {
-  return `$${value.toLocaleString('es-AR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return `$${Math.round(value).toLocaleString('es-CO')}`;
 }
 
 export function ProvidersModal({ onClose }: ProvidersModalProps) {
@@ -39,7 +36,7 @@ export function ProvidersModal({ onClose }: ProvidersModalProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [widthCm, setWidthCm] = useState('58');
-  const [pricePerMeter, setPricePerMeter] = useState('12');
+  const [pricePerMeter, setPricePerMeter] = useState('35000');
   const [minBillableMeters, setMinBillableMeters] = useState('1');
 
   const usedHeightCm = useMemo(
@@ -86,7 +83,7 @@ export function ProvidersModal({ onClose }: ProvidersModalProps) {
     setEditingId(null);
     setName('');
     setWidthCm('58');
-    setPricePerMeter('12');
+    setPricePerMeter('35000');
     setMinBillableMeters('1');
   };
 
@@ -287,12 +284,12 @@ export function ProvidersModal({ onClose }: ProvidersModalProps) {
 
               <label className="space-y-1">
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Precio por metro ($)
+                  Precio por metro (COP $)
                 </span>
                 <input
                   type="number"
                   min={0}
-                  step={0.5}
+                  step={500}
                   required
                   value={pricePerMeter}
                   onChange={(e) => setPricePerMeter(e.target.value)}

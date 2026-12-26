@@ -136,28 +136,28 @@ export interface SheetState {
   clearDesigns: () => void;
 }
 
-const PROVIDERS_STORAGE_KEY = 'imprifit-providers-v1';
+const PROVIDERS_STORAGE_KEY = 'imprifit-providers-cop-v2';
 
 const DEFAULT_PROVIDERS: PrintProvider[] = [
   {
     id: 'prov-dtf-express',
     name: 'DTF Express 58 cm',
     widthCm: 58,
-    pricePerMeter: 12,
+    pricePerMeter: 35000,
     minBillableMeters: 1.0,
   },
   {
     id: 'prov-taller-sur',
     name: 'Taller Sur (medio metro)',
     widthCm: 58,
-    pricePerMeter: 11,
+    pricePerMeter: 32000,
     minBillableMeters: 0.5,
   },
   {
     id: 'prov-megarollo',
     name: 'MegaRollo Pro 60 cm',
     widthCm: 60,
-    pricePerMeter: 13.5,
+    pricePerMeter: 38000,
     minBillableMeters: 1.0,
   },
 ];

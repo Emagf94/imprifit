@@ -67,8 +67,8 @@ export const SAAS_PLANS: readonly PlanDefinition[] = [
   {
     id: 'monthly',
     name: 'Pro Mensual',
-    priceLabel: '$4.99',
-    billingPeriod: 'USD / mes',
+    priceLabel: '$15.000',
+    billingPeriod: 'COP / mes',
     features: [
       'Exportaciones PNG 300 DPI ilimitadas',
       'Recorte de fondo IA 100% local e ilimitado',
@@ -79,8 +79,8 @@ export const SAAS_PLANS: readonly PlanDefinition[] = [
   {
     id: 'lifetime',
     name: 'Licencia de por vida',
-    priceLabel: '$29',
-    billingPeriod: 'pago único',
+    priceLabel: '$75.000',
+    billingPeriod: 'COP pago único',
     badge: 'Más popular',
     features: [
       'Todo lo incluido en Pro Mensual',

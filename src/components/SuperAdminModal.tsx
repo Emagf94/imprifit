@@ -256,8 +256,8 @@ export function SuperAdminModal({ onClose }: SuperAdminModalProps) {
                   }
                   className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-amber-400"
                 >
-                  <option value="lifetime">De por vida ($29)</option>
-                  <option value="monthly">Pro Mensual ($4.99)</option>
+                  <option value="lifetime">De por vida ($75.000 COP)</option>
+                  <option value="monthly">Pro Mensual ($15.000 COP)</option>
                 </select>
 
                 <input
