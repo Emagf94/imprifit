@@ -1,5 +1,11 @@
 import type Konva from 'konva';
-import { AlertTriangle, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  AlertTriangle,
+  Grid2x2Plus,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image as KonvaImage,
@@ -13,6 +19,7 @@ import {
 } from 'react-konva';
 import { useTheme } from '../hooks/useTheme';
 import { useSheetStore, type DesignItem } from '../store/useSheetStore';
+import { calculateUsedHeightCm } from '../utils/nesting';
 import {
   calculateEffectiveDpi,
   cmToScreenPx,
@@ -220,10 +227,16 @@ function DesignImageNode({
   );
 }
 
-export function CanvasWorkspace() {
+export interface CanvasWorkspaceProps {
+  onRequestFillMeter?: () => void;
+}
+
+export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
   const sheetConfig = useSheetStore((state) => state.sheetConfig);
   const designs = useSheetStore((state) => state.designs);
   const selectedId = useSheetStore((state) => state.selectedId);
+  const providers = useSheetStore((state) => state.providers);
+  const selectedProviderId = useSheetStore((state) => state.selectedProviderId);
   const selectDesign = useSheetStore((state) => state.selectDesign);
   const updateDesign = useSheetStore((state) => state.updateDesign);
   const removeDesign = useSheetStore((state) => state.removeDesign);
@@ -268,6 +281,31 @@ export function CanvasWorkspace() {
     selectedDesign !== null &&
     selectedDesign.effectiveDpi > 0 &&
     selectedDesign.effectiveDpi < LOW_DPI_THRESHOLD;
+
+  const activeProvider = useMemo(
+    () =>
+      providers.find((p) => p.id === selectedProviderId) ?? providers[0],
+    [providers, selectedProviderId],
+  );
+
+  const emptyPaidZone = useMemo(() => {
+    if (designs.length === 0) return null;
+    const minBillableCm = (activeProvider?.minBillableMeters ?? 1) * 100;
+    const usedHeightCm = calculateUsedHeightCm(designs);
+    const emptyCm = Math.round(minBillableCm - usedHeightCm);
+    if (emptyCm < 2) return null;
+
+    const startYPx = cmToScreenPx(usedHeightCm);
+    const endYPx = Math.min(sheetHeightPx, cmToScreenPx(minBillableCm));
+    const zoneHeightPx = endYPx - startYPx;
+    if (zoneHeightPx < 20) return null;
+
+    return {
+      emptyCm,
+      startYPx,
+      zoneHeightPx,
+    };
+  }, [activeProvider?.minBillableMeters, designs, sheetHeightPx]);
 
   const isPanMode = isSpacePressed || isPanning;
 
@@ -614,6 +652,38 @@ export function CanvasWorkspace() {
               fill={isDark ? '#a1a1aa' : '#52525b'}
               listening={false}
             />
+
+            {/* Yellow dashed paid-but-empty zone */}
+            {emptyPaidZone && (
+              <>
+                <Rect
+                  x={marginPx}
+                  y={emptyPaidZone.startYPx}
+                  width={Math.max(0, sheetWidthPx - marginPx * 2)}
+                  height={emptyPaidZone.zoneHeightPx}
+                  fill="rgba(250, 204, 21, 0.14)"
+                  stroke="#eab308"
+                  strokeWidth={2 / viewport.scale}
+                  dash={[8 / viewport.scale, 6 / viewport.scale]}
+                  listening={false}
+                />
+                <Text
+                  x={marginPx}
+                  y={
+                    emptyPaidZone.startYPx +
+                    emptyPaidZone.zoneHeightPx / 2 -
+                    10 / viewport.scale
+                  }
+                  width={Math.max(0, sheetWidthPx - marginPx * 2)}
+                  align="center"
+                  text={`${emptyPaidZone.emptyCm} cm que ya pagás, vacíos`}
+                  fontSize={16 / viewport.scale}
+                  fontStyle="bold"
+                  fill="#ca8a04"
+                  listening={false}
+                />
+              </>
+            )}
           </Layer>
 
           {/* Designs and Transformer layer */}
@@ -679,6 +749,23 @@ export function CanvasWorkspace() {
             />
           </Layer>
         </Stage>
+      )}
+
+      {/* Quick action pill when paid roll space is empty */}
+      {emptyPaidZone && onRequestFillMeter && (
+        <div className="absolute bottom-4 left-4 z-10 flex items-center gap-2.5 rounded-xl border border-amber-500/40 bg-amber-50/95 px-3.5 py-2 text-xs text-amber-900 shadow-lg backdrop-blur dark:bg-amber-950/90 dark:text-amber-100">
+          <span className="font-medium">
+            {emptyPaidZone.emptyCm} cm que ya pagás, vacíos
+          </span>
+          <button
+            type="button"
+            onClick={onRequestFillMeter}
+            className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-zinc-950 transition hover:bg-amber-400"
+          >
+            <Grid2x2Plus className="h-3.5 w-3.5" />
+            <span>Llenar con copias</span>
+          </button>
+        </div>
       )}
 
       {/* Floating zoom & fit controls */}

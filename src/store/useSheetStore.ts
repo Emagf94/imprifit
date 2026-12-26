@@ -4,6 +4,14 @@ import { calculateEffectiveDpi, PRINT_DPI } from '../utils/units';
 
 export type PrintModality = 'dtf' | 'sublimation';
 
+export interface PrintProvider {
+  id: string;
+  name: string;
+  widthCm: number;
+  pricePerMeter: number;
+  minBillableMeters: number;
+}
+
 export interface SheetConfig {
   /** Print production modality ('dtf' continuous roll vs 'sublimation' sheets/roll). */
   modality: PrintModality;
@@ -69,8 +77,17 @@ export interface SheetState {
   sheetConfig: SheetConfig;
   designs: DesignItem[];
   selectedId: string | null;
+  providers: PrintProvider[];
+  selectedProviderId: string;
 
   updateSheetConfig: (updates: Partial<SheetConfig>) => void;
+  selectProvider: (id: string) => void;
+  addProvider: (input: Omit<PrintProvider, 'id'>) => PrintProvider;
+  updateProvider: (
+    id: string,
+    updates: Partial<Omit<PrintProvider, 'id'>>,
+  ) => void;
+  removeProvider: (id: string) => void;
   addDesign: (design: NewDesignInput) => DesignItem;
   updateDesign: (id: string, updates: Partial<Omit<DesignItem, 'id'>>) => void;
   updateGroup: (
@@ -86,6 +103,59 @@ export interface SheetState {
   setDesigns: (designs: DesignItem[]) => void;
   clearDesigns: () => void;
 }
+
+const PROVIDERS_STORAGE_KEY = 'imprifit-providers-v1';
+
+const DEFAULT_PROVIDERS: PrintProvider[] = [
+  {
+    id: 'prov-dtf-express',
+    name: 'DTF Express 58 cm',
+    widthCm: 58,
+    pricePerMeter: 12,
+    minBillableMeters: 1.0,
+  },
+  {
+    id: 'prov-taller-sur',
+    name: 'Taller Sur (medio metro)',
+    widthCm: 58,
+    pricePerMeter: 11,
+    minBillableMeters: 0.5,
+  },
+  {
+    id: 'prov-megarollo',
+    name: 'MegaRollo Pro 60 cm',
+    widthCm: 60,
+    pricePerMeter: 13.5,
+    minBillableMeters: 1.0,
+  },
+];
+
+function loadInitialProviders(): PrintProvider[] {
+  if (typeof window === 'undefined') return DEFAULT_PROVIDERS;
+  try {
+    const raw = window.localStorage.getItem(PROVIDERS_STORAGE_KEY);
+    if (!raw) return DEFAULT_PROVIDERS;
+    const parsed = JSON.parse(raw) as PrintProvider[];
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch {
+    // Ignore storage read errors
+  }
+  return DEFAULT_PROVIDERS;
+}
+
+function persistProviders(providers: PrintProvider[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      PROVIDERS_STORAGE_KEY,
+      JSON.stringify(providers),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+const INITIAL_PROVIDERS = loadInitialProviders();
 
 const DEFAULT_SHEET_CONFIG: SheetConfig = {
   modality: 'dtf',
@@ -146,6 +216,8 @@ export const useSheetStore = create<SheetState>((set, get) => ({
   sheetConfig: DEFAULT_SHEET_CONFIG,
   designs: [],
   selectedId: null,
+  providers: INITIAL_PROVIDERS,
+  selectedProviderId: INITIAL_PROVIDERS[0]?.id ?? DEFAULT_PROVIDERS[0].id,
 
   updateSheetConfig: (updates) =>
     set((state) => ({
@@ -154,6 +226,64 @@ export const useSheetStore = create<SheetState>((set, get) => ({
         ...updates,
       },
     })),
+
+  selectProvider: (id) =>
+    set((state) => {
+      const provider = state.providers.find((p) => p.id === id);
+      if (!provider) return state;
+      return {
+        selectedProviderId: id,
+        sheetConfig: {
+          ...state.sheetConfig,
+          widthCm: provider.widthCm,
+        },
+      };
+    }),
+
+  addProvider: (input) => {
+    const created: PrintProvider = {
+      ...input,
+      id: `prov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+    set((state) => {
+      const next = [...state.providers, created];
+      persistProviders(next);
+      return { providers: next };
+    });
+    return created;
+  },
+
+  updateProvider: (id, updates) =>
+    set((state) => {
+      const next = state.providers.map((p) =>
+        p.id === id ? { ...p, ...updates } : p,
+      );
+      persistProviders(next);
+      const isSelected = state.selectedProviderId === id;
+      const updated = next.find((p) => p.id === id);
+      return {
+        providers: next,
+        sheetConfig:
+          isSelected && updated
+            ? { ...state.sheetConfig, widthCm: updated.widthCm }
+            : state.sheetConfig,
+      };
+    }),
+
+  removeProvider: (id) =>
+    set((state) => {
+      if (state.providers.length <= 1) return state;
+      const next = state.providers.filter((p) => p.id !== id);
+      persistProviders(next);
+      const nextSelectedId =
+        state.selectedProviderId === id
+          ? next[0].id
+          : state.selectedProviderId;
+      return {
+        providers: next,
+        selectedProviderId: nextSelectedId,
+      };
+    }),
 
   addDesign: (input) => {
     const id = input.id ?? generateDesignId();

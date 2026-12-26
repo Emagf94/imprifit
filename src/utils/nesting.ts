@@ -223,3 +223,130 @@ export function autoNestDesigns(
     mode: 'fast-rect',
   };
 }
+
+export function computeBillableMeters(
+  usedHeightCm: number,
+  minBillableMeters: number,
+): number {
+  if (usedHeightCm <= 0) return minBillableMeters;
+  const usedMeters = usedHeightCm / 100;
+  const roundedHalf = Math.ceil(usedMeters * 2) / 2;
+  return Math.max(minBillableMeters, roundedHalf);
+}
+
+export interface FillMeterResult {
+  designs: DesignItem[];
+  addedCount: number;
+  usedHeightCm: number;
+  targetMeters: 0.5 | 1.0;
+}
+
+/**
+ * Iteratively adds copies of the selected designs using MaxRectsPacker until
+ * filling as much of `targetMeters` (0.5 m or 1.0 m) as possible without
+ * exceeding it.
+ */
+export function fillRemainingMeter(
+  sheetConfig: SheetConfig,
+  designs: DesignItem[],
+  targetMeters: 0.5 | 1.0,
+  selectedDesignIds: string[],
+): FillMeterResult {
+  const targetHeightCm = targetMeters * 100;
+  const targetConfig: SheetConfig = {
+    ...sheetConfig,
+    heightCm: targetHeightCm,
+  };
+
+  const selectedSet = new Set(selectedDesignIds);
+  const templates: DesignItem[] = [];
+  const seenGroups = new Set<string>();
+
+  for (const item of designs) {
+    const gid = item.groupId ?? item.id;
+    if (
+      (selectedSet.has(item.id) || selectedSet.has(gid)) &&
+      !seenGroups.has(gid)
+    ) {
+      seenGroups.add(gid);
+      templates.push(item);
+    }
+  }
+
+  if (templates.length === 0) {
+    return {
+      designs,
+      addedCount: 0,
+      usedHeightCm: calculateUsedHeightCm(designs),
+      targetMeters,
+    };
+  }
+
+  // Start with current designs packed into the target height.
+  const basePack = autoNestDesigns(targetConfig, designs);
+  if (basePack.unfittedCount > 0) {
+    return {
+      designs,
+      addedCount: 0,
+      usedHeightCm: calculateUsedHeightCm(designs),
+      targetMeters,
+    };
+  }
+
+  let currentDesigns = applyPackPlacements(designs, basePack);
+  let addedCount = 0;
+  let templateIndex = 0;
+  let consecutiveFailures = 0;
+  const maxAdditions = 150;
+
+  while (
+    addedCount < maxAdditions &&
+    consecutiveFailures < templates.length
+  ) {
+    const template = templates[templateIndex % templates.length];
+    templateIndex++;
+
+    const newId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `fill-${Date.now()}-${addedCount}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const candidateCopy: DesignItem = {
+      ...template,
+      id: newId,
+      groupId: template.groupId ?? template.id,
+      xCm: 0,
+      yCm: 0,
+      isProcessingBg: false,
+    };
+
+    const trialDesigns = [...currentDesigns, candidateCopy];
+    const packResult = autoNestDesigns(targetConfig, trialDesigns);
+
+    if (packResult.unfittedCount === 0) {
+      currentDesigns = applyPackPlacements(trialDesigns, packResult);
+      addedCount++;
+      consecutiveFailures = 0;
+    } else {
+      consecutiveFailures++;
+    }
+  }
+
+  return {
+    designs: currentDesigns,
+    addedCount,
+    usedHeightCm: calculateUsedHeightCm(currentDesigns),
+    targetMeters,
+  };
+}
+
+function applyPackPlacements(
+  designs: DesignItem[],
+  result: NestingResult,
+): DesignItem[] {
+  const map = new Map(result.placements.map((p) => [p.id, p]));
+  return designs.map((item) => {
+    const p = map.get(item.id);
+    return p ? { ...item, xCm: p.xCm, yCm: p.yCm, rotation: p.rotation } : item;
+  });
+}

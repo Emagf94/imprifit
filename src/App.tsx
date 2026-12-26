@@ -5,7 +5,9 @@ import { AuthGateModal } from './components/AuthGateModal';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
 import { LandingPage } from './components/LandingPage';
 import { LeftSidebar } from './components/LeftSidebar';
+import { ProfitabilityBar } from './components/ProfitabilityBar';
 import { PropertiesPanel } from './components/PropertiesPanel';
+import { ProvidersModal } from './components/ProvidersModal';
 import { SuperAdminModal } from './components/SuperAdminModal';
 import { TopToolbar } from './components/TopToolbar';
 import {
@@ -47,6 +49,8 @@ export function App() {
   const [exportProgress, setExportProgress] = useState(0);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isSuperAdminOpen, setIsSuperAdminOpen] = useState(false);
+  const [isProvidersOpen, setIsProvidersOpen] = useState(false);
+  const [isFillPanelOpen, setIsFillPanelOpen] = useState(false);
   const [pwaAllowed, setPwaAllowed] = useState<boolean>(isStandalonePwa);
 
   // Subscribe to Firebase Auth & sync user license profile.
@@ -253,9 +257,18 @@ export function App() {
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <LeftSidebar />
-        <main className="relative min-w-0 flex-1">
-          <CanvasWorkspace />
-          <AiProcessingOverlay />
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <ProfitabilityBar
+            onOpenProviders={() => setIsProvidersOpen(true)}
+            isFillPanelOpen={isFillPanelOpen}
+            setIsFillPanelOpen={setIsFillPanelOpen}
+          />
+          <div className="relative min-h-0 flex-1">
+            <CanvasWorkspace
+              onRequestFillMeter={() => setIsFillPanelOpen(true)}
+            />
+            <AiProcessingOverlay />
+          </div>
         </main>
         <PropertiesPanel />
       </div>
@@ -306,6 +319,11 @@ export function App() {
       {/* Super Admin Licensing Panel (emagf94@gmail.com only) */}
       {isSuperAdminOpen && (
         <SuperAdminModal onClose={() => setIsSuperAdminOpen(false)} />
+      )}
+
+      {/* Print Providers Comparison & Manager Modal */}
+      {isProvidersOpen && (
+        <ProvidersModal onClose={() => setIsProvidersOpen(false)} />
       )}
     </div>
   );
