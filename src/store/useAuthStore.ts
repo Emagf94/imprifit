@@ -175,15 +175,25 @@ function mapFirebaseError(error: unknown): Error {
   return new Error('Error inesperado de autenticación.');
 }
 
-async function syncUserProfileWithFirestore(
+function buildImmediateProfile(
   fbUser: FirebaseUser,
   fallbackName?: string,
-): Promise<UserProfile> {
+): UserProfile {
   const email = (fbUser.email ?? '').trim().toLowerCase();
   const isSuperAdmin = isSuperAdminEmail(email);
   const nowIso = new Date().toISOString();
+  const cached = useAuthStore.getState().user;
 
-  const defaultProfile: UserProfile = {
+  if (cached && cached.uid === fbUser.uid) {
+    return {
+      ...cached,
+      email: email || cached.email,
+      role: isSuperAdmin ? 'superadmin' : cached.role,
+      plan: isSuperAdmin ? 'lifetime' : cached.plan,
+    };
+  }
+
+  return {
     uid: fbUser.uid,
     name:
       fallbackName?.trim() ||
@@ -198,6 +208,16 @@ async function syncUserProfileWithFirestore(
     createdAt: nowIso,
     updatedAt: nowIso,
   };
+}
+
+async function syncUserProfileWithFirestore(
+  fbUser: FirebaseUser,
+  fallbackName?: string,
+): Promise<UserProfile> {
+  const defaultProfile = buildImmediateProfile(fbUser, fallbackName);
+  const email = defaultProfile.email;
+  const isSuperAdmin = isSuperAdminEmail(email);
+  const nowIso = new Date().toISOString();
 
   try {
     const userRef = doc(firestoreDb, 'users', fbUser.uid);
@@ -265,15 +285,23 @@ export const useAuthStore = create<AuthState>()(
       lastExportDate: getTodayIso(),
 
       initAuthListener: () => {
+        // Safety fallback: never stay stuck on "Verificando sesión..." even if
+        // Firebase iframe/network is slow or offline.
+        const safetyTimer = window.setTimeout(() => {
+          if (!get().authReady) {
+            set({ authReady: true });
+          }
+        }, 3500);
+
         // Resolve any pending Google redirect login (used when COOP blocks popups).
         void getRedirectResult(firebaseAuth)
           .then((result) => {
             if (result?.user) {
-              return syncUserProfileWithFirestore(result.user).then(
-                (profile) => {
-                  set({ user: profile, authReady: true, authError: null });
-                },
-              );
+              const immediate = buildImmediateProfile(result.user);
+              set({ user: immediate, authReady: true, authError: null });
+              void syncUserProfileWithFirestore(result.user).then((profile) => {
+                set({ user: profile });
+              });
             }
           })
           .catch((error: unknown) => {
@@ -282,17 +310,25 @@ export const useAuthStore = create<AuthState>()(
           });
 
         const unsubscribe = onAuthStateChanged(firebaseAuth, (fbUser) => {
+          window.clearTimeout(safetyTimer);
           if (!fbUser) {
             set({ user: null, authReady: true });
             return;
           }
 
+          // Unblock UI immediately with Firebase Auth user, then sync Firestore in background.
+          const immediate = buildImmediateProfile(fbUser);
+          set({ user: immediate, authReady: true, authError: null });
+
           void syncUserProfileWithFirestore(fbUser).then((profile) => {
-            set({ user: profile, authReady: true });
+            set({ user: profile });
           });
         });
 
-        return unsubscribe;
+        return () => {
+          window.clearTimeout(safetyTimer);
+          unsubscribe();
+        };
       },
 
       loginWithEmail: async (email, password) => {
@@ -302,8 +338,11 @@ export const useAuthStore = create<AuthState>()(
             email.trim(),
             password,
           );
-          const profile = await syncUserProfileWithFirestore(cred.user);
-          set({ user: profile, authReady: true });
+          const immediate = buildImmediateProfile(cred.user);
+          set({ user: immediate, authReady: true, authError: null });
+          void syncUserProfileWithFirestore(cred.user).then((profile) => {
+            set({ user: profile });
+          });
         } catch (error) {
           throw mapFirebaseError(error);
         }
@@ -320,11 +359,13 @@ export const useAuthStore = create<AuthState>()(
           if (cleanName) {
             await updateProfile(cred.user, { displayName: cleanName });
           }
-          const profile = await syncUserProfileWithFirestore(
-            cred.user,
-            cleanName,
+          const immediate = buildImmediateProfile(cred.user, cleanName);
+          set({ user: immediate, authReady: true, authError: null });
+          void syncUserProfileWithFirestore(cred.user, cleanName).then(
+            (profile) => {
+              set({ user: profile });
+            },
           );
-          set({ user: profile, authReady: true });
         } catch (error) {
           throw mapFirebaseError(error);
         }
