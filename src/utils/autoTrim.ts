@@ -16,11 +16,52 @@ export interface AutoTrimResult {
   originalHeight: number;
 }
 
+type AnyCanvas = OffscreenCanvas | HTMLCanvasElement;
+type Any2DContext =
+  | OffscreenCanvasRenderingContext2D
+  | CanvasRenderingContext2D;
+
+function createCanvasPair(
+  width: number,
+  height: number,
+): { canvas: AnyCanvas; ctx: Any2DContext } {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (ctx) return { canvas, ctx };
+  }
+
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (ctx) return { canvas, ctx };
+  }
+
+  throw new Error('No se pudo inicializar el contexto 2D del canvas.');
+}
+
+async function canvasToPngBlob(canvas: AnyCanvas): Promise<Blob> {
+  if (
+    typeof OffscreenCanvas !== 'undefined' &&
+    canvas instanceof OffscreenCanvas
+  ) {
+    return canvas.convertToBlob({ type: 'image/png' });
+  }
+  return new Promise<Blob>((resolve, reject) => {
+    (canvas as HTMLCanvasElement).toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('No se pudo generar el PNG recortado.'));
+    }, 'image/png');
+  });
+}
+
 /**
- * Draws an ImageBitmap or Blob onto an OffscreenCanvas, finds the tightest
- * bounding box containing pixels with alpha > alphaThreshold (default 10),
- * crops out surrounding transparent padding, and returns a PNG Blob with
- * its exact trimmed dimensions.
+ * Draws an ImageBitmap or Blob onto an OffscreenCanvas (or HTMLCanvasElement
+ * fallback), finds the tightest bounding box containing pixels with
+ * alpha > alphaThreshold (default 10), crops out surrounding transparent
+ * padding, and returns a PNG Blob with its exact trimmed dimensions.
  */
 export async function autoTrim(
   input: ImageBitmap | Blob,
@@ -36,14 +77,10 @@ export async function autoTrim(
       throw new Error('La imagen proporcionada tiene dimensiones inválidas.');
     }
 
-    const sourceCanvas = new OffscreenCanvas(width, height);
-    const sourceCtx = sourceCanvas.getContext('2d', {
-      willReadFrequently: true,
-    });
-
-    if (!sourceCtx) {
-      throw new Error('No se pudo inicializar el contexto 2D de OffscreenCanvas.');
-    }
+    const { canvas: sourceCanvas, ctx: sourceCtx } = createCanvasPair(
+      width,
+      height,
+    );
 
     sourceCtx.drawImage(bitmap, 0, 0);
     const { data } = sourceCtx.getImageData(0, 0, width, height);
@@ -68,7 +105,7 @@ export async function autoTrim(
 
     // Fully transparent image fallback: return original dimensions without failing.
     if (maxX < minX || maxY < minY) {
-      const blob = await sourceCanvas.convertToBlob({ type: 'image/png' });
+      const blob = await canvasToPngBlob(sourceCanvas);
       return {
         blob,
         width,
@@ -84,7 +121,7 @@ export async function autoTrim(
 
     // Avoid allocating a second canvas when no padding needs to be removed.
     if (minX === 0 && minY === 0 && cropWidth === width && cropHeight === height) {
-      const blob = await sourceCanvas.convertToBlob({ type: 'image/png' });
+      const blob = await canvasToPngBlob(sourceCanvas);
       return {
         blob,
         width,
@@ -95,12 +132,10 @@ export async function autoTrim(
       };
     }
 
-    const trimmedCanvas = new OffscreenCanvas(cropWidth, cropHeight);
-    const trimmedCtx = trimmedCanvas.getContext('2d');
-
-    if (!trimmedCtx) {
-      throw new Error('No se pudo crear el contexto 2D para el recorte final.');
-    }
+    const { canvas: trimmedCanvas, ctx: trimmedCtx } = createCanvasPair(
+      cropWidth,
+      cropHeight,
+    );
 
     trimmedCtx.drawImage(
       sourceCanvas,
@@ -114,7 +149,7 @@ export async function autoTrim(
       cropHeight,
     );
 
-    const blob = await trimmedCanvas.convertToBlob({ type: 'image/png' });
+    const blob = await canvasToPngBlob(trimmedCanvas);
 
     return {
       blob,

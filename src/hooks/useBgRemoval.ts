@@ -1,6 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { useSheetStore } from '../store/useSheetStore';
+import { runBgRemovalDirect } from '../utils/runBgRemovalDirect';
 import { calculateEffectiveDpi } from '../utils/units';
+import type { CropBounds } from '../utils/autoTrim';
 import type {
   BgRemovalPhase,
   BgRemovalWorkerRequest,
@@ -81,6 +83,8 @@ async function readDesignBlobResilient(src: string): Promise<Blob> {
  */
 class BgRemovalQueueController {
   private worker: Worker | null = null;
+  private workerDisabled = false;
+  private activeJobBlob: Blob | null = null;
   private queue: BgRemovalJob[] = [];
   private activeJob: BgRemovalJob | null = null;
   private listeners = new Set<() => void>();
@@ -134,16 +138,118 @@ class BgRemovalQueueController {
     }
   };
 
-  private ensureWorker(): Worker {
+  private ensureWorker(): Worker | null {
+    if (this.workerDisabled || typeof Worker === 'undefined') {
+      return null;
+    }
     if (!this.worker) {
-      this.worker = new Worker(
-        new URL('../workers/bgRemoval.worker.ts', import.meta.url),
-        { type: 'module' },
-      );
-      this.worker.onmessage = this.handleWorkerMessage;
-      this.worker.onerror = this.handleWorkerError;
+      try {
+        this.worker = new Worker(
+          new URL('../workers/bgRemoval.worker.ts', import.meta.url),
+          { type: 'module' },
+        );
+        this.worker.onmessage = this.handleWorkerMessage;
+        this.worker.onerror = this.handleWorkerError;
+      } catch {
+        this.workerDisabled = true;
+        return null;
+      }
     }
     return this.worker;
+  }
+
+  private applyCutoutResult(
+    designId: string,
+    blob: Blob,
+    width: number,
+    height: number,
+    originalWidth: number,
+    originalHeight: number,
+    cropBounds: CropBounds,
+  ): void {
+    const store = useSheetStore.getState();
+    const currentDesign = store.designs.find((item) => item.id === designId);
+
+    if (currentDesign) {
+      const nextSrc = URL.createObjectURL(blob);
+      const originalSrc = currentDesign.originalSrc ?? currentDesign.src;
+
+      if (
+        currentDesign.bgRemoved &&
+        currentDesign.src !== originalSrc &&
+        currentDesign.src.startsWith('blob:')
+      ) {
+        URL.revokeObjectURL(currentDesign.src);
+      }
+
+      const { widthCm, heightCm } = computeTrimmedCmDimensions(
+        currentDesign.widthCm,
+        currentDesign.heightCm,
+        currentDesign.naturalWidth,
+        currentDesign.naturalHeight,
+        width,
+        height,
+      );
+
+      const dpiX = calculateEffectiveDpi(width, widthCm);
+      const dpiY = calculateEffectiveDpi(height, heightCm);
+      const effectiveDpi = Math.min(dpiX, dpiY);
+
+      store.updateDesign(designId, {
+        src: nextSrc,
+        originalSrc,
+        trimOffset: {
+          x: cropBounds.x,
+          y: cropBounds.y,
+          originalWidth,
+          originalHeight,
+        },
+        naturalWidth: width,
+        naturalHeight: height,
+        widthCm,
+        heightCm,
+        effectiveDpi,
+        bgRemoved: true,
+        isProcessingBg: false,
+      });
+    }
+
+    this.finishActiveJob();
+  }
+
+  private async runActiveJobDirectly(job: BgRemovalJob, imageBlob: Blob): Promise<void> {
+    try {
+      const result = await runBgRemovalDirect(imageBlob, (progress, phase) => {
+        if (this.activeJob?.jobId === job.jobId) {
+          this.updateSnapshot({ progress, phase });
+        }
+      });
+
+      if (this.activeJob?.jobId !== job.jobId) return;
+
+      this.applyCutoutResult(
+        job.designId,
+        result.blob,
+        result.width,
+        result.height,
+        result.originalWidth,
+        result.originalHeight,
+        result.cropBounds,
+      );
+    } catch (error) {
+      if (this.activeJob?.jobId !== job.jobId) return;
+      const raw =
+        error instanceof Error
+          ? error.message
+          : 'No se pudo completar el recorte de fondo local.';
+      const friendly =
+        typeof navigator !== 'undefined' &&
+        navigator.onLine === false &&
+        /fetch|network|download|recurso|resource/i.test(raw)
+          ? 'Sin conexión a internet para descargar el modelo IA por primera vez. Conéctate una vez para guardarlo en este equipo y luego funcionará 100% offline.'
+          : raw;
+      this.failActiveJob(friendly);
+    }
   }
 
   private async processNext(): Promise<void> {
@@ -162,6 +268,7 @@ class BgRemovalQueueController {
     }
 
     this.activeJob = nextJob;
+    this.activeJobBlob = null;
     this.updateSnapshot({
       isProcessing: true,
       activeDesignId: nextJob.designId,
@@ -172,7 +279,13 @@ class BgRemovalQueueController {
 
     try {
       const imageBlob = await readDesignBlobResilient(design.src);
+      this.activeJobBlob = imageBlob;
       const worker = this.ensureWorker();
+      if (!worker) {
+        await this.runActiveJobDirectly(nextJob, imageBlob);
+        return;
+      }
+
       const payload: BgRemovalWorkerRequest = {
         jobId: nextJob.jobId,
         imageBlob,
@@ -207,61 +320,36 @@ class BgRemovalQueueController {
     }
 
     if (message.type === 'result') {
-      const { designId } = this.activeJob;
-      const store = useSheetStore.getState();
-      const currentDesign = store.designs.find((item) => item.id === designId);
-
-      if (currentDesign) {
-        const nextSrc = URL.createObjectURL(message.blob);
-        const originalSrc = currentDesign.originalSrc ?? currentDesign.src;
-
-        // Revoke previous processed blob URL if re-processing to avoid leaks.
-        if (
-          currentDesign.bgRemoved &&
-          currentDesign.src !== originalSrc &&
-          currentDesign.src.startsWith('blob:')
-        ) {
-          URL.revokeObjectURL(currentDesign.src);
-        }
-
-        const { widthCm, heightCm } = computeTrimmedCmDimensions(
-          currentDesign.widthCm,
-          currentDesign.heightCm,
-          currentDesign.naturalWidth,
-          currentDesign.naturalHeight,
-          message.width,
-          message.height,
-        );
-
-        const dpiX = calculateEffectiveDpi(message.width, widthCm);
-        const dpiY = calculateEffectiveDpi(message.height, heightCm);
-        const effectiveDpi = Math.min(dpiX, dpiY);
-
-        // Preserve xCm / yCm while adjusting physical cm dimensions to the trimmed bounds.
-        store.updateDesign(designId, {
-          src: nextSrc,
-          originalSrc,
-          trimOffset: {
-            x: message.cropBounds.x,
-            y: message.cropBounds.y,
-            originalWidth: message.originalWidth,
-            originalHeight: message.originalHeight,
-          },
-          naturalWidth: message.width,
-          naturalHeight: message.height,
-          widthCm,
-          heightCm,
-          effectiveDpi,
-          bgRemoved: true,
-          isProcessingBg: false,
-        });
-      }
-
-      this.finishActiveJob();
+      this.applyCutoutResult(
+        this.activeJob.designId,
+        message.blob,
+        message.width,
+        message.height,
+        message.originalWidth,
+        message.originalHeight,
+        message.cropBounds,
+      );
     }
   };
 
   private handleWorkerError = (event: ErrorEvent): void => {
+    event.preventDefault();
+    // Terminate the failing Web Worker and seamlessly fall back to local main-thread execution.
+    if (this.worker) {
+      try {
+        this.worker.terminate();
+      } catch {
+        // Ignore terminate error
+      }
+      this.worker = null;
+    }
+    this.workerDisabled = true;
+
+    if (this.activeJob && this.activeJobBlob) {
+      void this.runActiveJobDirectly(this.activeJob, this.activeJobBlob);
+      return;
+    }
+
     const message =
       event.message || 'Error inesperado en el Web Worker de recorte de fondo.';
     this.failActiveJob(message);
@@ -279,6 +367,7 @@ class BgRemovalQueueController {
     }
 
     this.activeJob = null;
+    this.activeJobBlob = null;
     this.updateSnapshot({
       isProcessing: this.queue.length > 0,
       activeDesignId: null,
@@ -293,6 +382,7 @@ class BgRemovalQueueController {
 
   private finishActiveJob(): void {
     this.activeJob = null;
+    this.activeJobBlob = null;
     this.updateSnapshot({
       isProcessing: this.queue.length > 0,
       activeDesignId: null,
