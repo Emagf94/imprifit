@@ -1,20 +1,33 @@
 import {
+  Archive,
+  Calculator,
   Check,
   CheckCircle2,
-  Crop,
+  ClipboardPaste,
+  Contrast,
   Download,
+  FileText,
+  FlipHorizontal2,
+  Grid2x2Plus,
   HardDriveDownload,
   Layers,
   Loader2,
   MessageCircle,
   MonitorDown,
+  Paintbrush,
   Printer,
   Share,
+  ShieldAlert,
   ShieldCheck,
+  Shirt,
   Sparkles,
+  Sticker,
+  SunMoon,
+  Tag,
+  Undo2,
+  Wand2,
   WifiOff,
   X,
-  Zap,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SAAS_PLANS } from '../store/useAuthStore';
@@ -34,50 +47,188 @@ export interface LandingPageProps {
   onBypassDev?: () => void;
 }
 
+type ShowcaseModality = 'dtf' | 'sublimation' | 'uv';
+
 const CURRENT_YEAR = new Date().getFullYear();
 
-const FEATURES = [
+const SHOWCASE_MODES: Record<
+  ShowcaseModality,
+  {
+    label: string;
+    badgeClass: string;
+    sheetTitle: string;
+    subtitle: string;
+    usage: string;
+    metric1Label: string;
+    metric1Value: string;
+    metric1Sub: string;
+    metric2Label: string;
+    metric2Value: string;
+    metric2Sub: string;
+    metric3Label: string;
+    metric3Value: string;
+    metric3Sub: string;
+  }
+> = {
+  dtf: {
+    label: 'DTF Textil',
+    badgeClass: 'bg-sky-500 text-white',
+    sheetTitle: 'Pliego DTF · 58 × 100 cm',
+    subtitle: 'Auto-acomodo por silueta real + Multi-Pliego',
+    usage: '93.2% uso',
+    metric1Label: 'Resolución',
+    metric1Value: '300 DPI',
+    metric1Sub: 'PNG listo RIP',
+    metric2Label: 'Ahorro DTF',
+    metric2Value: '+35%',
+    metric2Sub: 'Silueta real',
+    metric3Label: 'Costo / copia',
+    metric3Value: '$875',
+    metric3Sub: 'Cálculo en COP',
+  },
+  sublimation: {
+    label: 'Sublimación',
+    badgeClass: 'bg-fuchsia-600 text-white',
+    sheetTitle: 'Sublimación · Hoja A3 (29.7 × 42 cm)',
+    subtitle: 'Modo Espejo automático activado al exportar',
+    usage: 'Modo Espejo ✓',
+    metric1Label: 'Volteo',
+    metric1Value: 'Espejo',
+    metric1Sub: 'Automático',
+    metric2Label: 'Formatos',
+    metric2Value: 'A4 / A3+',
+    metric2Sub: 'Y rollos 60/110',
+    metric3Label: 'Dorsales',
+    metric3Value: 'En lote',
+    metric3Sub: 'Fuentes .ttf/.otf',
+  },
+  uv: {
+    label: 'DTF UV',
+    badgeClass: 'bg-violet-600 text-white',
+    sheetTitle: 'DTF UV · 29 × 39 cm (Principal)',
+    subtitle: 'Borde Die-Cut + trazado de corte vectorial .SVG',
+    usage: '29 × 39 cm',
+    metric1Label: 'Medida UV',
+    metric1Value: '29×39',
+    metric1Sub: 'cm principal',
+    metric2Label: 'Stickers',
+    metric2Value: 'Die-Cut',
+    metric2Sub: 'Corte .SVG mm',
+    metric3Label: 'IA Local',
+    metric3Value: '$0',
+    metric3Sub: 'Sin créditos',
+  },
+};
+
+const MODALITY_CARDS = [
+  {
+    name: 'DTF Textil',
+    tag: 'Rollos 58 cm · Continuo',
+    accent: 'border-sky-500/35 bg-sky-500/8 text-sky-300',
+    icon: Layers,
+    bullets: [
+      'Presets de 50 cm, 1 m, 2 m o medidas personalizadas al cm',
+      'Auto-acomodo por Silueta Real o Cajas y auto-división en múltiples pliegos',
+      'Detector de semitransparencias (#ff0055) y Knockout Black con Halftone',
+    ],
+  },
+  {
+    name: 'Sublimación',
+    tag: 'Hojas A4, A3, A3+ y Rollos',
+    accent: 'border-fuchsia-500/35 bg-fuchsia-500/8 text-fuchsia-300',
+    icon: FlipHorizontal2,
+    bullets: [
+      'Modo Espejo activado automáticamente al exportar PNG a 300 DPI',
+      'Generador masivo de Nombres y Números deportivos con fuentes .ttf / .otf',
+      'Ajuste rápido de brillo, contraste y saturación por diseño',
+    ],
+  },
+  {
+    name: 'DTF UV y Stickers',
+    tag: 'Principal 29 × 39 cm · Rollos 30/60',
+    accent: 'border-violet-500/35 bg-violet-500/8 text-violet-300',
+    icon: Sticker,
+    bullets: [
+      'Preset principal 29 × 39 cm, rollos 30/60 cm y Hoja A3 UV listos en un clic',
+      'Contorno sólido de Sticker (Die-Cut) de 0 a 10 mm en el color que elijas',
+      'Descarga de trazado vectorial de corte (.SVG) a escala real para Cameo, Cricut y Roland',
+    ],
+  },
+] as const;
+
+const AI_FEATURES = [
   {
     icon: Sparkles,
     accent: 'text-[#00AEEF] bg-[#00AEEF]/10 ring-[#00AEEF]/25',
-    title: 'Recorte de fondo IA 100% local',
+    title: 'Quitar fondo con IA 100% local',
     description:
-      'Elimina fondos con precisión de estudio directamente en tu PC sin pagar créditos por imagen ni subir archivos a servidores externos.',
+      'Ejecuta la red neuronal directamente en tu PC cuando tú lo decidas, sin subir archivos ni pagar créditos por imagen. Funciona sin internet tras la primera instalación.',
   },
   {
-    icon: Layers,
-    accent: 'text-[#EC008C] bg-[#EC008C]/10 ring-[#EC008C]/25',
-    title: 'Auto-acomodo por Silueta Real',
-    description:
-      'Encaja diseños pequeños en los huecos y curvas de piezas grandes con rotaciones 0°/90°/180°/270° para ahorrar hasta un 35% de rollo DTF.',
-  },
-  {
-    icon: Printer,
-    accent: 'text-[#FFF200] bg-[#FFF200]/10 ring-[#FFF200]/25',
-    title: 'Exportación real a 300 DPI',
-    description:
-      'Genera archivos PNG transparentes listos para RIP e impresión, con semáforo automático de calidad DPI en cada diseño.',
-  },
-  {
-    icon: Crop,
-    accent: 'text-emerald-400 bg-emerald-400/10 ring-emerald-400/25',
-    title: 'Recorte manual y auto-trim',
-    description:
-      'Recorta áreas exactas o elimina automáticamente los bordes transparentes sobrantes para maximizar cada centímetro del pliego.',
-  },
-  {
-    icon: WifiOff,
+    icon: Paintbrush,
     accent: 'text-violet-400 bg-violet-400/10 ring-violet-400/25',
-    title: 'Trabaja 100% sin internet',
+    title: 'Pincel circular: Borrar y Restaurar',
     description:
-      'Tus proyectos, imágenes y el motor de IA quedan instalados permanentemente en tu equipo con guardado automático.',
+      'Perfecciona el recorte al instante con pincel circular de tamaño configurable, borde duro o suave, guía del original y deshacer/rehacer.',
   },
   {
-    icon: Zap,
-    accent: 'text-amber-400 bg-amber-400/10 ring-amber-400/25',
-    title: 'Presets DTF, A3, A4 y rollo',
+    icon: Wand2,
+    accent: 'text-[#EC008C] bg-[#EC008C]/10 ring-[#EC008C]/25',
+    title: 'Mejorar nitidez con IA (2x)',
     description:
-      'Cambia de formato en un clic, define márgenes exactos en cm y recorta automáticamente el largo sobrante del rollo.',
+      'Rescata logos o imágenes pequeñas enviadas por WhatsApp duplicando su resolución localmente, más controles de brillo, contraste y saturación.',
+  },
+  {
+    icon: ShieldAlert,
+    accent: 'text-[#ff0055] bg-[#ff0055]/10 ring-[#ff0055]/25',
+    title: 'Pre-flight DTF y Knockout Black',
+    description:
+      'Visualiza píxeles semitransparentes en rojo neón, limpia bordes con umbral alfa y elimina el color negro con trama Halftone para prendas oscuras.',
+  },
+] as const;
+
+const WORKSHOP_FEATURES = [
+  {
+    icon: Shirt,
+    accent: 'text-sky-400 bg-sky-400/10 ring-sky-400/25',
+    title: 'Nombres y Números en lote',
+    description:
+      'Pega tu lista de jugadores (ej. MESSI, 10), sube fuentes .ttf/.otf, agrega contorno y genera todos los dorsales a 300 DPI acomodados al instante.',
+  },
+  {
+    icon: Grid2x2Plus,
+    accent: 'text-emerald-400 bg-emerald-400/10 ring-emerald-400/25',
+    title: 'Rentabilidad en COP y Completar el metro',
+    description:
+      'Mira en vivo el largo usado, aprovechamiento %, costo total y costo por copia. Rellena automáticamente los centímetros vacíos que ya estás pagando.',
+  },
+  {
+    icon: Calculator,
+    accent: 'text-[#25D366] bg-[#25D366]/10 ring-[#25D366]/25',
+    title: 'Cotizador y Comparador de Proveedores',
+    description:
+      'Compara precios entre tus proveedores, calcula tu margen de ganancia y envía la cotización detallada al cliente directo por WhatsApp.',
+  },
+  {
+    icon: Tag,
+    accent: 'text-amber-400 bg-amber-400/10 ring-amber-400/25',
+    title: 'Multi-Pliego, Etiquetas y Hoja PDF',
+    description:
+      'Divide pedidos grandes en varios pliegos (.zip), imprime etiquetas de cliente (3 mm) con guías de corte y genera la Hoja de Trabajo en PDF.',
+  },
+  {
+    icon: Archive,
+    accent: 'text-indigo-400 bg-indigo-400/10 ring-indigo-400/25',
+    title: 'Proyectos portables (.pliego) y Offline',
+    description:
+      'Guardado automático en IndexedDB sin internet y exportación en archivo .pliego con todas las imágenes para respaldar o abrir en otro PC.',
+  },
+  {
+    icon: SunMoon,
+    accent: 'text-fuchsia-400 bg-fuchsia-400/10 ring-fuchsia-400/25',
+    title: 'Modo Claro/Oscuro, Ctrl+V y Ctrl+Z',
+    description:
+      'Pega diseños directo del portapapeles, edita pedidos en lote, deshaz/rehaz hasta 40 pasos y cambia entre Modo Claro de día o Modo Oscuro de noche.',
   },
 ] as const;
 
@@ -90,6 +241,7 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
     );
   const [isInstallingPwa, setIsInstallingPwa] = useState(false);
   const [showManualModal, setShowManualModal] = useState(false);
+  const [showcaseMode, setShowcaseMode] = useState<ShowcaseModality>('dtf');
 
   const [aiStatus, setAiStatus] = useState<AiInstallStatus | null>(null);
   const [isInstallingAi, setIsInstallingAi] = useState(false);
@@ -164,6 +316,8 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
     }
   };
 
+  const activeShowcase = SHOWCASE_MODES[showcaseMode];
+
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#080d1a] text-slate-100">
       {/* Subtle CMYK ambient background glows */}
@@ -187,17 +341,20 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
                 ImpriFit
               </span>
               <span className="block text-[10px] font-medium text-slate-400">
-                Armado inteligente de pliegos
+                DTF · Sublimación · DTF UV
               </span>
             </div>
           </a>
 
           <nav className="hidden items-center gap-6 text-xs font-medium text-slate-300 md:flex">
-            <a href="#beneficios" className="transition hover:text-white">
-              Beneficios
+            <a href="#modalidades" className="transition hover:text-white">
+              Modalidades
             </a>
-            <a href="#como-funciona" className="transition hover:text-white">
-              Cómo funciona
+            <a href="#ia-local" className="transition hover:text-white">
+              IA y Pre-flight
+            </a>
+            <a href="#taller" className="transition hover:text-white">
+              Taller y Costos
             </a>
             <a href="#precios" className="transition hover:text-white">
               Precios
@@ -223,28 +380,30 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
       {/* Hero Section */}
       <section
         id="inicio"
-        className="relative mx-auto max-w-6xl px-4 pt-14 pb-20 sm:px-6 lg:pt-20"
+        className="relative mx-auto max-w-6xl px-4 pt-12 pb-20 sm:px-6 lg:pt-18"
       >
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <div className="space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#00AEEF]/30 bg-[#00AEEF]/10 px-3.5 py-1.5 text-xs font-semibold text-sky-200">
               <Sparkles className="h-3.5 w-3.5 text-[#FFF200]" />
-              <span>IA 100% local · Sin internet · Sin límites por imagen</span>
+              <span>DTF · Sublimación · DTF UV · 100% Local y Offline</span>
             </div>
 
-            <h1 className="text-4xl font-extrabold leading-[1.1] tracking-tight text-white sm:text-5xl">
-              Arma tus pliegos DTF y stickers en segundos y{' '}
+            <h1 className="text-4xl font-extrabold leading-[1.08] tracking-tight text-white sm:text-5xl">
+              El armador de pliegos profesional que{' '}
               <span className="bg-gradient-to-r from-[#00AEEF] via-[#EC008C] to-[#FFF200] bg-clip-text text-transparent">
-                ahorra hasta 35% de material
-              </span>
+                ahorra hasta 35% de rollo
+              </span>{' '}
+              en tu taller
             </h1>
 
             <p className="max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-              <strong>ImpriFit</strong> es la aplicación de escritorio instalable
-              (PWA) diseñada para talleres de estampado, DTF, sublimación y
-              stickers. Recorta fondos con inteligencia artificial directamente
-              en tu equipo, acomoda por silueta real y exporta en PNG exacto a
-              300 DPI.
+              <strong>ImpriFit</strong> reúne todo lo que necesita tu taller de
+              estampado en una sola app instalable: recorte de fondo con IA
+              local + pincel circular, mejora de nitidez 2x, dorsales deportivos
+              en lote, pre-flight DTF, trazado de corte <code>.SVG</code>,
+              cálculo de costos en pesos y exportación real a{' '}
+              <strong>300 DPI</strong>.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -263,87 +422,144 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
               </button>
 
               <a
-                href="#beneficios"
-                className="rounded-xl border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-semibold text-slate-200 transition hover:bg-white/10"
+                href={`https://wa.me/573184849332?text=${encodeURIComponent(
+                  'Hola! Quiero más información sobre ImpriFit para mi taller de estampado.',
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 rounded-xl border border-[#25D366]/40 bg-[#25D366]/10 px-5 py-3.5 text-sm font-semibold text-emerald-200 transition hover:bg-[#25D366]/20"
               >
-                Ver beneficios
+                <MessageCircle className="h-4 w-4 text-[#25D366]" />
+                <span>Hablar por WhatsApp</span>
               </a>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-slate-400">
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                 Windows, macOS, Android e iOS
               </span>
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4 text-[#00AEEF]" />
-                Tus diseños nunca salen de tu PC
+                Tus archivos nunca salen de tu PC
+              </span>
+              <span className="flex items-center gap-1.5">
+                <WifiOff className="h-4 w-4 text-violet-400" />
+                Funciona sin internet
               </span>
             </div>
           </div>
 
-          {/* Visual Hero Showcase Card */}
+          {/* Interactive Hero Showcase Card */}
           <div className="relative">
             <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0d1428]/90 p-6 shadow-[0_25px_80px_rgba(0,0,0,0.65)] backdrop-blur">
-              {/* Mock app topbar */}
-              <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-4">
-                <div className="flex items-center gap-3">
-                  <img
-                    src="/logo-imprifit.png"
-                    alt="Logo ImpriFit"
-                    className="animate-logo-float h-14 w-14 object-contain"
-                  />
-                  <div>
-                    <p className="text-xs font-bold text-white">
-                      Pliego DTF · 58 × 100 cm
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Auto-acomodo por silueta real activo
-                    </p>
-                  </div>
+              {/* Modality Switcher Pills inside Showcase */}
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div
+                  className="inline-flex rounded-xl border border-white/10 bg-slate-950/80 p-1"
+                  role="tablist"
+                  aria-label="Vista previa por modalidad"
+                >
+                  {(['dtf', 'sublimation', 'uv'] as const).map((key) => {
+                    const item = SHOWCASE_MODES[key];
+                    const active = showcaseMode === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setShowcaseMode(key)}
+                        className={`rounded-lg px-3 py-1 text-[11px] font-bold transition ${
+                          active
+                            ? item.badgeClass
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
                 </div>
-                <span className="rounded-full bg-emerald-500/15 px-3 py-1 font-mono text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/30">
-                  92.4% uso
+                <span className="rounded-full bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-500/30">
+                  {activeShowcase.usage}
                 </span>
+              </div>
+
+              {/* Mock app topbar */}
+              <div className="mb-5 flex items-center gap-3 border-b border-white/10 pb-4">
+                <img
+                  src="/logo-imprifit.png"
+                  alt="Logo ImpriFit"
+                  className="animate-logo-float h-14 w-14 object-contain"
+                />
+                <div>
+                  <p className="text-sm font-bold text-white">
+                    {activeShowcase.sheetTitle}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {activeShowcase.subtitle}
+                  </p>
+                </div>
               </div>
 
               {/* Key metrics grid */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-3.5">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Resolución
+                    {activeShowcase.metric1Label}
                   </p>
                   <p className="mt-1 font-mono text-lg font-extrabold text-[#00AEEF]">
-                    300 DPI
+                    {activeShowcase.metric1Value}
                   </p>
                   <p className="mt-0.5 text-[10px] text-slate-400">
-                    PNG listo RIP
+                    {activeShowcase.metric1Sub}
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-3.5">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Ahorro DTF
+                    {activeShowcase.metric2Label}
                   </p>
                   <p className="mt-1 font-mono text-lg font-extrabold text-[#EC008C]">
-                    +35%
+                    {activeShowcase.metric2Value}
                   </p>
                   <p className="mt-0.5 text-[10px] text-slate-400">
-                    Silueta real
+                    {activeShowcase.metric2Sub}
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-3.5">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    IA Local
+                    {activeShowcase.metric3Label}
                   </p>
                   <p className="mt-1 font-mono text-lg font-extrabold text-[#FFF200]">
-                    $0
+                    {activeShowcase.metric3Value}
                   </p>
                   <p className="mt-0.5 text-[10px] text-slate-400">
-                    Sin créditos
+                    {activeShowcase.metric3Sub}
                   </p>
                 </div>
+              </div>
+
+              {/* Quick feature pills */}
+              <div className="mt-4 flex flex-wrap gap-1.5 text-[10px] font-semibold text-slate-300">
+                <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
+                  <Paintbrush className="h-3 w-3 text-violet-400" />
+                  Pincel Borrar / Restaurar
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
+                  <Wand2 className="h-3 w-3 text-[#EC008C]" />
+                  Nitidez IA 2x
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
+                  <ClipboardPaste className="h-3 w-3 text-[#00AEEF]" />
+                  Pegar Ctrl+V
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
+                  <Undo2 className="h-3 w-3 text-emerald-400" />
+                  Ctrl+Z / Ctrl+Y
+                </span>
               </div>
 
               {/* Optional Pre-install local AI card */}
@@ -391,7 +607,7 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
                     ) : (
                       <>
                         <HardDriveDownload className="h-4 w-4 text-[#00AEEF]" />
-                        <span>Pre-descargar IA offline (~90 MB)</span>
+                        <span>Pre-descargar IA offline (1 sola vez)</span>
                       </>
                     )}
                   </button>
@@ -406,27 +622,145 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
         </div>
       </section>
 
-      {/* Benefits Section */}
+      {/* 3 Modalities Section */}
       <section
-        id="beneficios"
-        className="relative border-t border-white/10 bg-[#0b132b]/50 py-20"
+        id="modalidades"
+        className="relative border-t border-white/10 bg-[#0b132b]/55 py-20"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
             <span className="text-xs font-bold uppercase tracking-widest text-[#00AEEF]">
-              Diseñado para producción real
+              Una sola app para todo tu taller
             </span>
             <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-white">
-              Todo lo que necesitas para armar pliegos perfectos
+              DTF Textil, Sublimación y DTF UV integrados
             </h2>
             <p className="mt-3 text-sm text-slate-400">
-              Olvídate de acomodar diseños manualmente en Photoshop o CorelDRAW
-              durante horas.
+              Cambia de modalidad en un clic con presets listos para producción
+              y medidas personalizadas exactas en centímetros.
+            </p>
+          </div>
+
+          <div className="mt-12 grid gap-6 md:grid-cols-3">
+            {MODALITY_CARDS.map((card) => {
+              const Icon = card.icon;
+              return (
+                <div
+                  key={card.name}
+                  className="flex flex-col rounded-2xl border border-white/10 bg-[#0d1428]/85 p-6 transition hover:border-white/20"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold ${card.accent}`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span>{card.name}</span>
+                    </div>
+                  </div>
+                  <p className="mt-3 font-mono text-[11px] font-semibold text-slate-400">
+                    {card.tag}
+                  </p>
+                  <ul className="mt-4 space-y-2.5 text-xs leading-relaxed text-slate-300">
+                    {card.bullets.map((bullet) => (
+                      <li key={bullet} className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Local AI & Pre-flight Section */}
+      <section id="ia-local" className="relative py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto max-w-2xl text-center">
+            <span className="text-xs font-bold uppercase tracking-widest text-[#EC008C]">
+              Inteligencia Artificial y Pre-flight Técnico
+            </span>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-white">
+              Prepara archivos perfectos sin salir de ImpriFit
+            </h2>
+            <p className="mt-3 text-sm text-slate-400">
+              Corrige fondos, mejora resolución, retoca bordes con pincel y
+              asegura impresiones DTF y stickers sin defectos antes de mandar al
+              RIP.
+            </p>
+          </div>
+
+          <div className="mt-12 grid gap-5 sm:grid-cols-2">
+            {AI_FEATURES.map((feat) => {
+              const Icon = feat.icon;
+              return (
+                <div
+                  key={feat.title}
+                  className="flex gap-4 rounded-2xl border border-white/10 bg-[#0d1428]/80 p-6 transition hover:border-white/20"
+                >
+                  <div
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ring-1 ${feat.accent}`}
+                  >
+                    <Icon className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-white">
+                      {feat.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                      {feat.description}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Technical capabilities ribbon */}
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5">
+              <Contrast className="h-3.5 w-3.5 text-sky-400" />
+              Knockout Black + Halftone
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5">
+              <Sticker className="h-3.5 w-3.5 text-violet-400" />
+              Borde Die-Cut + Corte .SVG
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5">
+              <Printer className="h-3.5 w-3.5 text-emerald-400" />
+              PNG Transparente 300 DPI
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5">
+              <FileText className="h-3.5 w-3.5 text-amber-400" />
+              Hoja de Trabajo PDF
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Workshop & Profitability Section */}
+      <section
+        id="taller"
+        className="relative border-t border-white/10 bg-[#0b132b]/55 py-20"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto max-w-2xl text-center">
+            <span className="text-xs font-bold uppercase tracking-widest text-[#FFF200]">
+              Herramientas comerciales y de producción
+            </span>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-white">
+              Controla costos, pedidos y entregas en segundos
+            </h2>
+            <p className="mt-3 text-sm text-slate-400">
+              Diseñado para talleres reales: menos desperdicio de material,
+              cotizaciones más rápidas y cero confusiones al cortar y entregar.
             </p>
           </div>
 
           <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((feat) => {
+            {WORKSHOP_FEATURES.map((feat) => {
               const Icon = feat.icon;
               return (
                 <div
@@ -455,7 +789,7 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
       <section id="como-funciona" className="relative py-20">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <div className="text-center">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#EC008C]">
+            <span className="text-xs font-bold uppercase tracking-widest text-[#00AEEF]">
               Flujo de trabajo ultrarrápido
             </span>
             <h2 className="mt-2 text-3xl font-extrabold text-white">
@@ -467,18 +801,18 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
             {[
               {
                 step: '01',
-                title: 'Descarga e instala ImpriFit',
-                desc: 'Instálalo como aplicación en tu equipo con un clic. Se ejecuta local y sin depender de tu velocidad de internet.',
+                title: 'Instala ImpriFit en tu equipo',
+                desc: 'Descarga la PWA con un clic. Se ejecuta 100% local en Windows, Mac o móvil y guarda tus proyectos automáticamente sin internet.',
               },
               {
                 step: '02',
-                title: 'Sube y recorta con IA',
-                desc: 'Arrastra múltiples PNG, JPG o WEBP. La IA elimina el fondo y recorta automáticamente los bordes sobrantes.',
+                title: 'Sube, pega (Ctrl+V) o crea dorsales',
+                desc: 'Arrastra diseños, genera nombres y números en lote, quita fondos con IA local cuando lo necesites y retoca detalles con el pincel circular.',
               },
               {
                 step: '03',
-                title: 'Auto-acomoda y exporta',
-                desc: 'Elige modo Silueta Real o Cajas, ajusta el largo usado y descarga tu PNG exacto a 300 DPI.',
+                title: 'Auto-acomoda, cotiza y exporta',
+                desc: 'Optimiza el pliego por Silueta Real, completa el metro, cotiza por WhatsApp y descarga PNG 300 DPI, ZIP multi-pliego y Hoja PDF.',
               },
             ].map((item) => (
               <div
@@ -503,19 +837,19 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
       {/* Pricing Section */}
       <section
         id="precios"
-        className="relative border-t border-white/10 bg-[#0b132b]/50 py-20"
+        className="relative border-t border-white/10 bg-[#0b132b]/55 py-20"
       >
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
             <span className="text-xs font-bold uppercase tracking-widest text-[#FFF200]">
-              Precios accesibles
+              Precios en Pesos Colombianos (COP)
             </span>
             <h2 className="mt-2 text-3xl font-extrabold text-white">
               Paga una sola vez o mes a mes
             </h2>
             <p className="mt-2 text-sm text-slate-400">
-              Empieza gratis hoy mismo y actualiza solo cuando necesites
-              exportaciones ilimitadas.
+              Empieza gratis hoy mismo y activa tu licencia por WhatsApp cuando
+              necesites exportaciones ilimitadas.
             </p>
           </div>
 
@@ -535,11 +869,15 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00AEEF]" />
-                    <span>Recorte de fondo IA 100% local</span>
+                    <span>DTF, Sublimación (Espejo) y DTF UV 29×39 cm</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00AEEF]" />
-                    <span>Auto-acomodo Silueta y Cajas</span>
+                    <span>IA local + Pincel circular + Auto-acomodo</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00AEEF]" />
+                    <span>Nombres y Números + Pre-flight DTF & .SVG</span>
                   </li>
                 </ul>
               </div>
@@ -636,29 +974,45 @@ export function LandingPage({ onInstalled, onBypassDev }: LandingPageProps) {
               Lleva ImpriFit a tu taller hoy mismo
             </h2>
             <p className="mx-auto mt-2 max-w-lg text-sm text-slate-400">
-              Descarga la aplicación en segundos y empieza a ahorrar tiempo y
-              material en cada pliego que imprimas.
+              Instala la aplicación en segundos y empieza a ahorrar tiempo,
+              rollo y dinero en cada pliego DTF, Sublimación o UV que imprimas.
             </p>
-            <button
-              type="button"
-              onClick={() => void handleDownloadClick()}
-              disabled={isInstallingPwa}
-              className="mx-auto mt-6 inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#00AEEF] via-sky-400 to-cyan-300 px-7 py-3.5 text-sm font-bold text-slate-950 shadow-[0_0_35px_rgba(0,174,239,0.4)] transition hover:scale-[1.02] hover:brightness-110 disabled:opacity-60"
-            >
-              {isInstallingPwa ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : (
-                <Download className="h-5 w-5" />
-              )}
-              <span>Descargar ImpriFit ahora</span>
-            </button>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => void handleDownloadClick()}
+                disabled={isInstallingPwa}
+                className="inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#00AEEF] via-sky-400 to-cyan-300 px-7 py-3.5 text-sm font-bold text-slate-950 shadow-[0_0_35px_rgba(0,174,239,0.4)] transition hover:scale-[1.02] hover:brightness-110 disabled:opacity-60"
+              >
+                {isInstallingPwa ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <Download className="h-5 w-5" />
+                )}
+                <span>Descargar ImpriFit ahora</span>
+              </button>
+              <a
+                href={`https://wa.me/573184849332?text=${encodeURIComponent(
+                  'Hola! Quiero activar mi licencia de ImpriFit.',
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#25D366]/40 bg-[#25D366]/10 px-6 py-3.5 text-sm font-bold text-emerald-200 transition hover:bg-[#25D366]/20"
+              >
+                <MessageCircle className="h-4 w-4 text-[#25D366]" />
+                <span>WhatsApp: 318 484 9332</span>
+              </a>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Footer */}
       <footer className="border-t border-white/10 py-8 text-center text-xs text-slate-500">
-        <p>© {CURRENT_YEAR} ImpriFit · Armado inteligente de pliegos 100% local.</p>
+        <p>
+          © {CURRENT_YEAR} ImpriFit · DTF, Sublimación y DTF UV · 100% local y
+          offline.
+        </p>
         {import.meta.env.DEV && onBypassDev && (
           <button
             type="button"
