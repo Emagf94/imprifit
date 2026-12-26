@@ -36,6 +36,7 @@ import {
 } from '../utils/dtfPreflight';
 import { upscaleImageLocal } from '../utils/localUpscaler';
 import { calculateEffectiveDpi } from '../utils/units';
+import { BgModelSelector } from './BgModelSelector';
 import { ImageCropModal } from './ImageCropModal';
 
 function roundTwo(value: number): number {
@@ -649,6 +650,9 @@ export function PropertiesPanel() {
               </>
             )}
           </button>
+
+          {/* BiRefNet-lite / Full selector & hardware notice */}
+          <BgModelSelector compact />
 
           <button
             type="button"

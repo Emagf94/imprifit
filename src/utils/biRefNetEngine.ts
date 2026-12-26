@@ -1,0 +1,328 @@
+import {
+  AutoModel,
+  AutoProcessor,
+  RawImage,
+  env,
+  type PreTrainedModel,
+  type Processor,
+} from '@huggingface/transformers';
+import {
+  BG_REMOVAL_MODELS,
+  type BgRemovalExecutionBackend,
+  type BgRemovalModelKey,
+} from '../store/useSheetStore';
+import { autoTrim, type CropBounds } from './autoTrim';
+
+// Use remote Hugging Face Hub + browser CacheStorage (plus Workbox CacheFirst)
+env.allowLocalModels = false;
+env.useBrowserCache = true;
+
+export type BiRefNetPhase = 'downloading' | 'processing';
+
+export interface BiRefNetCutoutResult {
+  blob: Blob;
+  width: number;
+  height: number;
+  originalWidth: number;
+  originalHeight: number;
+  cropBounds: CropBounds;
+  backend: BgRemovalExecutionBackend;
+}
+
+interface ProgressCallbackInfo {
+  status?: string;
+  file?: string;
+  progress?: number;
+  loaded?: number;
+  total?: number;
+}
+
+let currentModelKey: BgRemovalModelKey | null = null;
+let currentModel: PreTrainedModel | null = null;
+let currentProcessor: Processor | null = null;
+let currentBackend: BgRemovalExecutionBackend | null = null;
+let cachedWebGpuSupport: boolean | null = null;
+
+/**
+ * Probes whether the current browser/device has a usable WebGPU adapter.
+ */
+export async function detectWebGpuSupport(): Promise<boolean> {
+  if (cachedWebGpuSupport !== null) return cachedWebGpuSupport;
+  if (typeof navigator === 'undefined') {
+    cachedWebGpuSupport = false;
+    return false;
+  }
+
+  const gpuNav = navigator as Navigator & {
+    gpu?: { requestAdapter: () => Promise<unknown | null> };
+  };
+
+  if (!gpuNav.gpu || typeof gpuNav.gpu.requestAdapter !== 'function') {
+    cachedWebGpuSupport = false;
+    return false;
+  }
+
+  try {
+    const adapter = await gpuNav.gpu.requestAdapter();
+    cachedWebGpuSupport = adapter !== null;
+    return cachedWebGpuSupport;
+  } catch {
+    cachedWebGpuSupport = false;
+    return false;
+  }
+}
+
+/**
+ * Releases any previously loaded BiRefNet ONNX model from RAM/VRAM.
+ */
+export async function disposeCurrentBiRefNetModel(): Promise<void> {
+  if (currentModel) {
+    try {
+      await currentModel.dispose();
+    } catch {
+      // Ignore disposal errors on already-released sessions
+    }
+  }
+  currentModel = null;
+  currentProcessor = null;
+  currentModelKey = null;
+  currentBackend = null;
+}
+
+async function loadBiRefNetModel(
+  modelKey: BgRemovalModelKey,
+  onProgress?: (progress: number, phase: BiRefNetPhase) => void,
+  onBackendDetected?: (backend: BgRemovalExecutionBackend) => void,
+): Promise<{
+  model: PreTrainedModel;
+  processor: Processor;
+  backend: BgRemovalExecutionBackend;
+}> {
+  if (
+    currentModel &&
+    currentProcessor &&
+    currentModelKey === modelKey &&
+    currentBackend
+  ) {
+    onBackendDetected?.(currentBackend);
+    return {
+      model: currentModel,
+      processor: currentProcessor,
+      backend: currentBackend,
+    };
+  }
+
+  // Explicitly dispose previous model when switching between 'lite' and 'full'
+  if (currentModel && currentModelKey !== modelKey) {
+    await disposeCurrentBiRefNetModel();
+  }
+
+  const spec = BG_REMOVAL_MODELS[modelKey];
+  const hasWebGpu = await detectWebGpuSupport();
+
+  // Track aggregate download progress across files (config, preprocessor, ONNX weights)
+  const fileTotals = new Map<string, { loaded: number; total: number }>();
+
+  const progressCallback = (info: ProgressCallbackInfo) => {
+    if (info.status === 'progress' && info.file) {
+      if (
+        typeof info.loaded === 'number' &&
+        typeof info.total === 'number' &&
+        info.total > 0
+      ) {
+        fileTotals.set(info.file, { loaded: info.loaded, total: info.total });
+        let sumLoaded = 0;
+        let sumTotal = 0;
+        for (const entry of fileTotals.values()) {
+          sumLoaded += entry.loaded;
+          sumTotal += entry.total;
+        }
+        const pct = sumTotal > 0 ? Math.round((sumLoaded / sumTotal) * 100) : 0;
+        onProgress?.(Math.max(1, Math.min(99, pct)), 'downloading');
+      } else if (typeof info.progress === 'number') {
+        onProgress?.(
+          Math.max(1, Math.min(99, Math.round(info.progress))),
+          'downloading',
+        );
+      }
+    } else if (info.status === 'initiate' && info.file?.endsWith('.onnx')) {
+      onProgress?.(2, 'downloading');
+    }
+  };
+
+  // Attempt WebGPU fp16 first when available, then WASM fp16, then WASM fp32.
+  const attempts: Array<{
+    device: BgRemovalExecutionBackend;
+    dtype: 'fp16' | 'fp32';
+  }> = hasWebGpu
+    ? [
+        { device: 'webgpu', dtype: 'fp16' },
+        { device: 'wasm', dtype: 'fp16' },
+        { device: 'wasm', dtype: 'fp32' },
+      ]
+    : [
+        { device: 'wasm', dtype: 'fp16' },
+        { device: 'wasm', dtype: 'fp32' },
+      ];
+
+  let loadedModel: PreTrainedModel | null = null;
+  let chosenBackend: BgRemovalExecutionBackend = hasWebGpu ? 'webgpu' : 'wasm';
+  let lastError: unknown = null;
+
+  for (const attempt of attempts) {
+    try {
+      onBackendDetected?.(attempt.device);
+      loadedModel = await AutoModel.from_pretrained(spec.modelId, {
+        device: attempt.device,
+        dtype: attempt.dtype,
+        progress_callback: progressCallback,
+      });
+      chosenBackend = attempt.device;
+      break;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  if (!loadedModel) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error(
+          `No se pudo cargar el modelo ${spec.shortLabel}. Verifica tu conexión o memoria disponible.`,
+        );
+  }
+
+  const loadedProcessor = await AutoProcessor.from_pretrained(spec.modelId, {
+    progress_callback: progressCallback,
+  });
+
+  currentModel = loadedModel;
+  currentProcessor = loadedProcessor;
+  currentModelKey = modelKey;
+  currentBackend = chosenBackend;
+  onBackendDetected?.(chosenBackend);
+
+  return {
+    model: loadedModel,
+    processor: loadedProcessor,
+    backend: chosenBackend,
+  };
+}
+
+/**
+ * Preloads the requested BiRefNet model into browser CacheStorage for offline use.
+ */
+export async function preloadBiRefNetModel(
+  modelKey: BgRemovalModelKey,
+  onProgress?: (progress: number, phase: BiRefNetPhase) => void,
+  onBackendDetected?: (backend: BgRemovalExecutionBackend) => void,
+): Promise<BgRemovalExecutionBackend> {
+  const { backend } = await loadBiRefNetModel(
+    modelKey,
+    onProgress,
+    onBackendDetected,
+  );
+  return backend;
+}
+
+/**
+ * Executes BiRefNet background removal at full native image resolution,
+ * composites the predicted alpha matte onto the original RGBA pixels,
+ * and trims surrounding transparent padding via autoTrim.
+ */
+export async function runBiRefNetCutout(
+  imageBlob: Blob,
+  modelKey: BgRemovalModelKey,
+  onProgress?: (progress: number, phase: BiRefNetPhase) => void,
+  onBackendDetected?: (backend: BgRemovalExecutionBackend) => void,
+): Promise<BiRefNetCutoutResult> {
+  const { model, processor, backend } = await loadBiRefNetModel(
+    modelKey,
+    onProgress,
+    onBackendDetected,
+  );
+
+  onProgress?.(20, 'processing');
+
+  // Read original image at full native resolution
+  const image = await RawImage.fromBlob(imageBlob);
+  const { pixel_values } = await processor(image);
+
+  onProgress?.(45, 'processing');
+
+  // Run BiRefNet forward pass
+  const outputs = (await model({ input_image: pixel_values })) as Record<
+    string,
+    {
+      0?: {
+        sigmoid: () => {
+          mul: (v: number) => { to: (dtype: 'uint8') => unknown };
+        };
+      };
+    }
+  >;
+
+  onProgress?.(78, 'processing');
+
+  const outputTensor =
+    outputs.output_image ?? Object.values(outputs)[0];
+  if (!outputTensor || !outputTensor[0]) {
+    throw new Error('BiRefNet no devolvió una máscara de segmentación válida.');
+  }
+
+  const maskTensor = outputTensor[0].sigmoid().mul(255).to('uint8');
+  const rawMask = RawImage.fromTensor(
+    maskTensor as Parameters<typeof RawImage.fromTensor>[0],
+  );
+  const fullResMask = await rawMask.resize(image.width, image.height);
+
+  onProgress?.(88, 'processing');
+
+  // Apply predicted alpha matte onto the original native-resolution RGBA image
+  const rgbaImage = image.rgba();
+  rgbaImage.putAlpha(fullResMask);
+  const maskedBlob = await rgbaImage.toBlob('image/png');
+
+  onProgress?.(94, 'processing');
+
+  const trimmed = await autoTrim(maskedBlob);
+
+  onProgress?.(100, 'processing');
+
+  return {
+    blob: trimmed.blob,
+    width: trimmed.width,
+    height: trimmed.height,
+    originalWidth: trimmed.originalWidth,
+    originalHeight: trimmed.originalHeight,
+    cropBounds: trimmed.cropBounds,
+    backend,
+  };
+}
+
+export function formatBiRefNetError(error: unknown): string {
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : 'Error desconocido al recortar el fondo con BiRefNet.';
+
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.onLine === false &&
+    /fetch|network|download|huggingface|onnx|load/i.test(raw)
+  ) {
+    return 'Sin conexión a internet para descargar el modelo BiRefNet por primera vez. Conéctate una vez para guardarlo en tu equipo y luego funcionará 100% offline.';
+  }
+
+  if (/out of memory|oom|allocation|memory/i.test(raw)) {
+    return 'Memoria insuficiente para BiRefNet Full en este equipo. Cambia a "Estándar / Rápido (BiRefNet-lite)" e inténtalo de nuevo.';
+  }
+
+  if (/failed to fetch|networkerror|load failed|abort/i.test(raw)) {
+    return 'No se pudo descargar el modelo BiRefNet por una interrupción de red. Verifica tu conexión e inténtalo nuevamente.';
+  }
+
+  return raw;
+}

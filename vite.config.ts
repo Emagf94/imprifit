@@ -74,6 +74,22 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/ai-models\//],
         runtimeCaching: [
           {
+            // Cache BiRefNet-lite & BiRefNet Full (.onnx, .json) from Hugging Face Hub & LFS CDNs
+            urlPattern:
+              /^https:\/\/(?:(?:[^/]+\.)?huggingface\.co|cdn-lfs(?:-[a-z0-9-]+)?\.hf\.co)\/.*(?:\.(?:onnx|json)|\/resolve\/)/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'imprifit-birefnet-models',
+              expiration: {
+                maxEntries: 256,
+                maxAgeSeconds: ONE_YEAR_IN_SECONDS,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
             // Let resilientAiFetch.ts own verified CacheStorage, retries & fallback
             urlPattern: /^\/ai-models\/.*/i,
             handler: 'NetworkOnly',
@@ -88,7 +104,7 @@ export default defineConfig({
             options: {
               cacheName: 'pliegolocal-ai-binaries',
               expiration: {
-                maxEntries: 64,
+                maxEntries: 128,
                 maxAgeSeconds: ONE_YEAR_IN_SECONDS,
               },
               cacheableResponse: {

@@ -1,10 +1,10 @@
-import { preload } from '@imgly/background-removal';
 import {
-  getAiModelPublicPath,
-  installResilientAiFetch,
-} from './resilientAiFetch';
+  BG_REMOVAL_MODELS,
+  type BgRemovalModelKey,
+} from '../store/useSheetStore';
+import { preloadBiRefNetModel } from './biRefNetEngine';
 
-const AI_MODEL_INSTALLED_KEY = 'pliegolocal-ai-model-installed-v1';
+const AI_MODEL_INSTALLED_KEY = 'imprifit-birefnet-installed-v1';
 
 export interface AiInstallStatus {
   installed: boolean;
@@ -15,7 +15,7 @@ export interface AiInstallStatus {
 
 /**
  * Requests persistent browser storage so the OS/browser won't evict the cached
- * ONNX/WASM AI model or IndexedDB projects under disk pressure.
+ * ONNX/WASM AI models or IndexedDB projects under disk pressure.
  */
 export async function requestPersistentStorage(): Promise<boolean> {
   if (typeof navigator === 'undefined' || !navigator.storage?.persist) {
@@ -32,7 +32,7 @@ export async function requestPersistentStorage(): Promise<boolean> {
 }
 
 /**
- * Checks whether the local AI background-removal model is marked installed
+ * Checks whether the local BiRefNet AI model is marked installed
  * and reads current browser storage quota usage.
  */
 export async function getAiInstallStatus(): Promise<AiInstallStatus> {
@@ -72,35 +72,29 @@ export async function getAiInstallStatus(): Promise<AiInstallStatus> {
 }
 
 /**
- * Downloads and caches the local ONNX/WASM model permanently in the device's
- * CacheStorage (Workbox CacheFirst, 1 year) and requests persistent storage.
+ * Downloads and caches BiRefNet locally in the browser's CacheStorage
+ * and requests persistent storage for 100% offline use.
  */
 export async function installAiModelPermanently(
   onProgress?: (percent: number, label: string) => void,
+  modelKey: BgRemovalModelKey = 'lite',
 ): Promise<AiInstallStatus> {
-  installResilientAiFetch();
   await requestPersistentStorage();
-  onProgress?.(2, 'Solicitando almacenamiento permanente...');
+  const spec = BG_REMOVAL_MODELS[modelKey];
+  onProgress?.(2, `Preparando ${spec.shortLabel} (${spec.sizeHint})...`);
 
-  await preload({
-    publicPath: getAiModelPublicPath(),
-    model: 'isnet_fp16',
-    device: 'cpu',
-    proxyToWorker: false,
-    progress: (key: string, current: number, total: number) => {
-      const ratio = total > 0 ? Math.min(1, current / total) : 0;
-      const percent = Math.max(5, Math.min(99, Math.round(ratio * 100)));
-      const label = key.startsWith('fetch:')
-        ? 'Descargando modelo IA al equipo...'
-        : 'Inicializando motor WASM local...';
-      onProgress?.(percent, label);
-    },
+  await preloadBiRefNetModel(modelKey, (percent, phase) => {
+    const label =
+      phase === 'downloading'
+        ? `Descargando ${spec.shortLabel} al equipo...`
+        : `Inicializando ${spec.shortLabel}...`;
+    onProgress?.(Math.max(4, Math.min(99, percent)), label);
   });
 
   if (typeof localStorage !== 'undefined') {
     localStorage.setItem(AI_MODEL_INSTALLED_KEY, 'true');
   }
 
-  onProgress?.(100, 'IA instalada permanentemente');
+  onProgress?.(100, `${spec.shortLabel} instalado permanentemente`);
   return getAiInstallStatus();
 }

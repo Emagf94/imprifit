@@ -4,6 +4,38 @@ import { calculateEffectiveDpi, PRINT_DPI } from '../utils/units';
 
 export type PrintModality = 'dtf' | 'sublimation' | 'uv';
 
+export type BgRemovalModelKey = 'lite' | 'full';
+
+export type BgRemovalExecutionBackend = 'webgpu' | 'wasm';
+
+export interface BgRemovalModelSpec {
+  key: BgRemovalModelKey;
+  modelId: string;
+  label: string;
+  shortLabel: string;
+  sizeHint: string;
+  description: string;
+}
+
+export const BG_REMOVAL_MODELS: Record<BgRemovalModelKey, BgRemovalModelSpec> = {
+  lite: {
+    key: 'lite',
+    modelId: 'onnx-community/BiRefNet_lite-ONNX',
+    label: 'Estándar / Rápido (BiRefNet-lite)',
+    shortLabel: 'BiRefNet-lite',
+    sizeHint: '~109 MB',
+    description: 'Recomendado para la mayoría de equipos y logos.',
+  },
+  full: {
+    key: 'full',
+    modelId: 'onnx-community/BiRefNet-ONNX',
+    label: 'Ultra Detalle (BiRefNet Full)',
+    shortLabel: 'BiRefNet Full',
+    sizeHint: '~467 MB',
+    description: 'Máxima precisión en cabello, mallas y bordes complejos.',
+  },
+};
+
 export interface PrintProvider {
   id: string;
   name: string;
@@ -160,6 +192,7 @@ export interface SheetState {
   selectedProviderId: string;
   alphaCheckPreview: AlphaCheckPreview | null;
   brushRefineDesignId: string | null;
+  bgRemovalModel: BgRemovalModelKey;
   past: SheetHistorySnapshot[];
   future: SheetHistorySnapshot[];
 
@@ -170,6 +203,7 @@ export interface SheetState {
   setActiveSheetIndex: (index: number) => void;
   setAlphaCheckPreview: (preview: AlphaCheckPreview | null) => void;
   setBrushRefineDesignId: (id: string | null) => void;
+  setBgRemovalModel: (model: BgRemovalModelKey) => void;
   selectProvider: (id: string) => void;
   addProvider: (input: Omit<PrintProvider, 'id'>) => PrintProvider;
   updateProvider: (
@@ -197,6 +231,27 @@ export interface SheetState {
 }
 
 const PROVIDERS_STORAGE_KEY = 'imprifit-providers-cop-v2';
+const BG_MODEL_STORAGE_KEY = 'imprifit-bg-removal-model-v1';
+
+function loadInitialBgModel(): BgRemovalModelKey {
+  if (typeof window === 'undefined') return 'lite';
+  try {
+    const raw = window.localStorage.getItem(BG_MODEL_STORAGE_KEY);
+    if (raw === 'lite' || raw === 'full') return raw;
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'lite';
+}
+
+function persistBgModel(model: BgRemovalModelKey): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(BG_MODEL_STORAGE_KEY, model);
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 const DEFAULT_PROVIDERS: PrintProvider[] = [
   {
@@ -315,6 +370,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
   selectedProviderId: INITIAL_PROVIDERS[0]?.id ?? DEFAULT_PROVIDERS[0].id,
   alphaCheckPreview: null,
   brushRefineDesignId: null,
+  bgRemovalModel: loadInitialBgModel(),
   past: [],
   future: [],
 
@@ -343,6 +399,11 @@ export const useSheetStore = create<SheetState>((set, get) => ({
     }),
 
   setBrushRefineDesignId: (id) => set({ brushRefineDesignId: id }),
+
+  setBgRemovalModel: (model) => {
+    persistBgModel(model);
+    set({ bgRemovalModel: model });
+  },
 
   selectProvider: (id) =>
     set((state) => {

@@ -33,6 +33,7 @@ import {
   PRINT_DPI,
   printPxToCm,
 } from '../utils/units';
+import { BgModelSelector } from './BgModelSelector';
 import { NamesNumbersModal } from './NamesNumbersModal';
 
 const ACCEPTED_MIME_TYPES = new Set([
@@ -488,6 +489,9 @@ export function LeftSidebar() {
             <span>{pasteNotice}</span>
           </div>
         )}
+
+        {/* BiRefNet Model Selector (lite / full) + WebGPU/CPU badge */}
+        <BgModelSelector compact />
 
         {/* AI Progress Bar */}
         {isProcessing && (

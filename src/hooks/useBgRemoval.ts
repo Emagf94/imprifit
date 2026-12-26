@@ -1,8 +1,16 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { useSheetStore } from '../store/useSheetStore';
+import {
+  useSheetStore,
+  type BgRemovalExecutionBackend,
+  type BgRemovalModelKey,
+} from '../store/useSheetStore';
+import type { CropBounds } from '../utils/autoTrim';
+import {
+  detectWebGpuSupport,
+  formatBiRefNetError,
+} from '../utils/biRefNetEngine';
 import { runBgRemovalDirect } from '../utils/runBgRemovalDirect';
 import { calculateEffectiveDpi } from '../utils/units';
-import type { CropBounds } from '../utils/autoTrim';
 import type {
   BgRemovalPhase,
   BgRemovalWorkerRequest,
@@ -12,15 +20,21 @@ import type {
 interface BgRemovalJob {
   jobId: string;
   designId: string;
+  modelKey: BgRemovalModelKey;
 }
 
 interface BgRemovalSnapshot {
   isProcessing: boolean;
   activeDesignId: string | null;
+  activeModelKey: BgRemovalModelKey | null;
   progress: number;
   phase: BgRemovalPhase | null;
   queuedDesignIds: string[];
   error: string | null;
+  /** Active inference backend reported by the worker or hardware probe. */
+  executionBackend: BgRemovalExecutionBackend | null;
+  /** Whether the current browser/GPU supports WebGPU acceleration. */
+  webGpuSupported: boolean | null;
 }
 
 export interface UseBgRemovalReturn extends BgRemovalSnapshot {
@@ -77,9 +91,9 @@ async function readDesignBlobResilient(src: string): Promise<Blob> {
 }
 
 /**
- * Module-level singleton controller so only one ONNX/WASM worker and one
+ * Module-level singleton controller so only one BiRefNet ONNX worker and one
  * image-processing job run at a time across the entire application,
- * preventing RAM spikes.
+ * preventing RAM/VRAM spikes.
  */
 class BgRemovalQueueController {
   private worker: Worker | null = null;
@@ -88,18 +102,34 @@ class BgRemovalQueueController {
   private queue: BgRemovalJob[] = [];
   private activeJob: BgRemovalJob | null = null;
   private listeners = new Set<() => void>();
+  private probedHardware = false;
 
   private snapshot: BgRemovalSnapshot = {
     isProcessing: false,
     activeDesignId: null,
+    activeModelKey: null,
     progress: 0,
     phase: null,
     queuedDesignIds: [],
     error: null,
+    executionBackend: null,
+    webGpuSupported: null,
   };
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
+    if (!this.probedHardware) {
+      this.probedHardware = true;
+      void detectWebGpuSupport().then((hasWebGpu) => {
+        if (this.snapshot.webGpuSupported === null) {
+          this.updateSnapshot({
+            webGpuSupported: hasWebGpu,
+            executionBackend:
+              this.snapshot.executionBackend ?? (hasWebGpu ? 'webgpu' : 'wasm'),
+          });
+        }
+      });
+    }
     return () => {
       this.listeners.delete(listener);
     };
@@ -121,7 +151,11 @@ class BgRemovalQueueController {
         ? crypto.randomUUID()
         : `bg-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-    this.queue.push({ jobId, designId });
+    this.queue.push({
+      jobId,
+      designId,
+      modelKey: store.bgRemovalModel,
+    });
     store.updateDesign(designId, { isProcessingBg: true });
 
     this.updateSnapshot({
@@ -166,6 +200,7 @@ class BgRemovalQueueController {
     originalWidth: number,
     originalHeight: number,
     cropBounds: CropBounds,
+    backend: BgRemovalExecutionBackend,
   ): void {
     const store = useSheetStore.getState();
     const currentDesign = store.designs.find((item) => item.id === designId);
@@ -214,16 +249,31 @@ class BgRemovalQueueController {
       });
     }
 
+    this.updateSnapshot({
+      executionBackend: backend,
+      webGpuSupported:
+        this.snapshot.webGpuSupported ?? (backend === 'webgpu'),
+    });
     this.finishActiveJob();
   }
 
-  private async runActiveJobDirectly(job: BgRemovalJob, imageBlob: Blob): Promise<void> {
+  private async runActiveJobDirectly(
+    job: BgRemovalJob,
+    imageBlob: Blob,
+  ): Promise<void> {
     try {
-      const result = await runBgRemovalDirect(imageBlob, (progress, phase) => {
-        if (this.activeJob?.jobId === job.jobId) {
-          this.updateSnapshot({ progress, phase });
-        }
-      });
+      const result = await runBgRemovalDirect(
+        imageBlob,
+        job.modelKey,
+        (progress, phase) => {
+          if (this.activeJob?.jobId === job.jobId) {
+            this.updateSnapshot({ progress, phase });
+          }
+        },
+        (backend) => {
+          this.updateSnapshot({ executionBackend: backend });
+        },
+      );
 
       if (this.activeJob?.jobId !== job.jobId) return;
 
@@ -235,20 +285,11 @@ class BgRemovalQueueController {
         result.originalWidth,
         result.originalHeight,
         result.cropBounds,
+        result.backend,
       );
     } catch (error) {
       if (this.activeJob?.jobId !== job.jobId) return;
-      const raw =
-        error instanceof Error
-          ? error.message
-          : 'No se pudo completar el recorte de fondo local.';
-      const friendly =
-        typeof navigator !== 'undefined' &&
-        navigator.onLine === false &&
-        /fetch|network|download|recurso|resource/i.test(raw)
-          ? 'Sin conexión a internet para descargar el modelo IA por primera vez. Conéctate una vez para guardarlo en este equipo y luego funcionará 100% offline.'
-          : raw;
-      this.failActiveJob(friendly);
+      this.failActiveJob(formatBiRefNetError(error));
     }
   }
 
@@ -272,6 +313,7 @@ class BgRemovalQueueController {
     this.updateSnapshot({
       isProcessing: true,
       activeDesignId: nextJob.designId,
+      activeModelKey: nextJob.modelKey,
       progress: 0,
       phase: 'processing',
       queuedDesignIds: this.queue.map((job) => job.designId),
@@ -287,8 +329,10 @@ class BgRemovalQueueController {
       }
 
       const payload: BgRemovalWorkerRequest = {
+        type: 'remove',
         jobId: nextJob.jobId,
         imageBlob,
+        modelKey: nextJob.modelKey,
       };
       worker.postMessage(payload);
     } catch (error) {
@@ -304,12 +348,22 @@ class BgRemovalQueueController {
     event: MessageEvent<BgRemovalWorkerResponse>,
   ): void => {
     const message = event.data;
+
+    if (message.type === 'backend') {
+      this.updateSnapshot({
+        executionBackend: message.backend,
+        webGpuSupported: message.webGpuSupported,
+      });
+      return;
+    }
+
     if (!this.activeJob || message.jobId !== this.activeJob.jobId) return;
 
     if (message.type === 'progress') {
       this.updateSnapshot({
         progress: message.progress,
         phase: message.phase,
+        ...(message.backend ? { executionBackend: message.backend } : {}),
       });
       return;
     }
@@ -328,13 +382,13 @@ class BgRemovalQueueController {
         message.originalWidth,
         message.originalHeight,
         message.cropBounds,
+        message.backend,
       );
     }
   };
 
   private handleWorkerError = (event: ErrorEvent): void => {
     event.preventDefault();
-    // Terminate the failing Web Worker and seamlessly fall back to local main-thread execution.
     if (this.worker) {
       try {
         this.worker.terminate();
@@ -371,6 +425,7 @@ class BgRemovalQueueController {
     this.updateSnapshot({
       isProcessing: this.queue.length > 0,
       activeDesignId: null,
+      activeModelKey: null,
       progress: 0,
       phase: null,
       queuedDesignIds: this.queue.map((job) => job.designId),
@@ -386,6 +441,7 @@ class BgRemovalQueueController {
     this.updateSnapshot({
       isProcessing: this.queue.length > 0,
       activeDesignId: null,
+      activeModelKey: null,
       progress: this.queue.length > 0 ? 0 : 100,
       phase: null,
       queuedDesignIds: this.queue.map((job) => job.designId),

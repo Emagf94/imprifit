@@ -1,7 +1,7 @@
 import { Check, Paintbrush, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBgRemoval } from '../hooks/useBgRemoval';
-import { useSheetStore } from '../store/useSheetStore';
+import { BG_REMOVAL_MODELS, useSheetStore } from '../store/useSheetStore';
 import { AIImageLoader } from './AIImageLoader';
 
 /**
@@ -10,8 +10,15 @@ import { AIImageLoader } from './AIImageLoader';
  * background removal is running, offering instant brush refinement right after cutout.
  */
 export function AiProcessingOverlay() {
-  const { isProcessing, activeDesignId, progress, phase, queuedDesignIds } =
-    useBgRemoval();
+  const {
+    isProcessing,
+    activeDesignId,
+    activeModelKey,
+    executionBackend,
+    progress,
+    phase,
+    queuedDesignIds,
+  } = useBgRemoval();
   const designs = useSheetStore((state) => state.designs);
   const selectDesign = useSheetStore((state) => state.selectDesign);
   const setBrushRefineDesignId = useSheetStore(
@@ -141,10 +148,14 @@ export function AiProcessingOverlay() {
     ? Math.max(progress, smoothProgress)
     : 100;
 
+  const modelLabel =
+    BG_REMOVAL_MODELS[activeModelKey ?? 'lite'].shortLabel;
+  const backendLabel = executionBackend === 'webgpu' ? 'WebGPU' : 'CPU';
+
   const isDownloading = phase === 'downloading';
   const loadingText = isDownloading
-    ? `Descargando modelo IA... ${effectiveProgress}%`
-    : `Recortando con IA... ${effectiveProgress}%`;
+    ? `Descargando ${modelLabel}... ${effectiveProgress}%`
+    : `Recortando (${modelLabel} · ${backendLabel})... ${effectiveProgress}%`;
 
   const revealedImageUrl =
     !isProcessing && displayDesign?.bgRemoved ? displayDesign.src : null;
