@@ -73,6 +73,8 @@ export function PropertiesPanel() {
   const { removeBackgroundForDesign } = useBgRemoval();
   const [copyCount, setCopyCount] = useState(5);
   const [isCropOpen, setIsCropOpen] = useState(false);
+  const [widthDraft, setWidthDraft] = useState<string | null>(null);
+  const [heightDraft, setHeightDraft] = useState<string | null>(null);
 
   // Pre-flight DTF & Stickers states
   const [alphaReport, setAlphaReport] = useState<AlphaCheckReport | null>(null);
@@ -144,8 +146,8 @@ export function PropertiesPanel() {
       : selectedDesign.widthCm / Math.max(0.1, selectedDesign.heightCm);
 
   const handleWidthChange = (rawValue: string) => {
-    const nextWidth = Number(rawValue);
-    if (!Number.isFinite(nextWidth) || nextWidth < 0.5) return;
+    const nextWidth = Number(rawValue.replace(',', '.'));
+    if (!Number.isFinite(nextWidth) || nextWidth < 0.5 || nextWidth > 300) return;
 
     const widthCm = roundTwo(nextWidth);
     const heightCm = selectedDesign.keepAspectRatio
@@ -165,8 +167,8 @@ export function PropertiesPanel() {
   };
 
   const handleHeightChange = (rawValue: string) => {
-    const nextHeight = Number(rawValue);
-    if (!Number.isFinite(nextHeight) || nextHeight < 0.5) return;
+    const nextHeight = Number(rawValue.replace(',', '.'));
+    if (!Number.isFinite(nextHeight) || nextHeight < 0.5 || nextHeight > 500) return;
 
     const heightCm = roundTwo(nextHeight);
     const widthCm = selectedDesign.keepAspectRatio
@@ -472,12 +474,31 @@ export function PropertiesPanel() {
                 Ancho (cm)
               </span>
               <input
-                type="number"
-                min={0.5}
-                max={300}
-                step={0.1}
-                value={selectedDesign.widthCm}
-                onChange={(e) => handleWidthChange(e.target.value)}
+                type="text"
+                inputMode="decimal"
+                value={widthDraft ?? String(selectedDesign.widthCm)}
+                onFocus={(e) => {
+                  setWidthDraft(String(selectedDesign.widthCm));
+                  e.currentTarget.select();
+                }}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setWidthDraft(raw);
+                  if (raw.trim() !== '') handleWidthChange(raw);
+                }}
+                onBlur={() => {
+                  if (widthDraft !== null && widthDraft.trim() !== '') {
+                    handleWidthChange(widthDraft);
+                  }
+                  setWidthDraft(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                  else if (e.key === 'Escape') {
+                    setWidthDraft(null);
+                    e.currentTarget.blur();
+                  }
+                }}
                 className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none transition focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
             </label>
@@ -487,12 +508,31 @@ export function PropertiesPanel() {
                 Alto (cm)
               </span>
               <input
-                type="number"
-                min={0.5}
-                max={500}
-                step={0.1}
-                value={selectedDesign.heightCm}
-                onChange={(e) => handleHeightChange(e.target.value)}
+                type="text"
+                inputMode="decimal"
+                value={heightDraft ?? String(selectedDesign.heightCm)}
+                onFocus={(e) => {
+                  setHeightDraft(String(selectedDesign.heightCm));
+                  e.currentTarget.select();
+                }}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setHeightDraft(raw);
+                  if (raw.trim() !== '') handleHeightChange(raw);
+                }}
+                onBlur={() => {
+                  if (heightDraft !== null && heightDraft.trim() !== '') {
+                    handleHeightChange(heightDraft);
+                  }
+                  setHeightDraft(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                  else if (e.key === 'Escape') {
+                    setHeightDraft(null);
+                    e.currentTarget.blur();
+                  }
+                }}
                 className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none transition focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
             </label>

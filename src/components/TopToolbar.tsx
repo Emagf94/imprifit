@@ -56,6 +56,7 @@ const SUBLIMATION_PRESETS: SheetPreset[] = [
 ];
 
 const UV_PRESETS: SheetPreset[] = [
+  { id: 'uv-29x39', label: 'UV 29 × 39 cm (Principal)', widthCm: 29, heightCm: 39 },
   { id: 'uv-30x50', label: 'UV 30 × 50 cm (Medio metro)', widthCm: 30, heightCm: 50 },
   { id: 'uv-30x100', label: 'UV 30 × 100 cm (Rollo 30)', widthCm: 30, heightCm: 100 },
   { id: 'uv-60x100', label: 'UV 60 × 100 cm (Rollo 60)', widthCm: 60, heightCm: 100 },
@@ -140,6 +141,10 @@ export function TopToolbar({
   const { isDark, toggleTheme } = useTheme();
   const { mode, setMode, isNesting, progress, runAutoNest } = useAutoNesting();
   const [forceCustomMode, setForceCustomMode] = useState(false);
+  const [widthDraft, setWidthDraft] = useState<string | null>(null);
+  const [heightDraft, setHeightDraft] = useState<string | null>(null);
+  const [marginDraft, setMarginDraft] = useState<string | null>(null);
+  const [maxLenDraft, setMaxLenDraft] = useState<string | null>(null);
   const projectFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const modality: PrintModality = sheetConfig.modality ?? 'dtf';
@@ -194,8 +199,8 @@ export function TopToolbar({
     } else {
       updateSheetConfig({
         modality: 'uv',
-        widthCm: 30,
-        heightCm: 100,
+        widthCm: 29,
+        heightCm: 39,
         mirrorExport: false,
       });
     }
@@ -321,32 +326,86 @@ export function TopToolbar({
         {activePresetId === 'custom' && (
           <div className="flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-zinc-50 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-950">
             <input
-              type="number"
-              min={5}
-              max={300}
-              step={0.5}
+              type="text"
+              inputMode="decimal"
               aria-label="Ancho del pliego en cm"
-              value={sheetConfig.widthCm}
+              value={widthDraft ?? String(sheetConfig.widthCm)}
+              onFocus={(e) => {
+                setWidthDraft(String(sheetConfig.widthCm));
+                e.currentTarget.select();
+              }}
               onChange={(e) => {
-                const value = Number(e.target.value);
-                if (Number.isFinite(value) && value >= 5) {
-                  updateSheetConfig({ widthCm: value });
+                const raw = e.target.value;
+                setWidthDraft(raw);
+                const parsed = Number(raw.replace(',', '.'));
+                if (
+                  raw.trim() !== '' &&
+                  Number.isFinite(parsed) &&
+                  parsed >= 1 &&
+                  parsed <= 300
+                ) {
+                  updateSheetConfig({ widthCm: Math.round(parsed * 100) / 100 });
+                }
+              }}
+              onBlur={() => {
+                if (widthDraft !== null) {
+                  const parsed = Number(widthDraft.replace(',', '.'));
+                  if (Number.isFinite(parsed) && parsed > 0) {
+                    const clamped = Math.min(300, Math.max(1, Math.round(parsed * 100) / 100));
+                    updateSheetConfig({ widthCm: clamped });
+                  }
+                }
+                setWidthDraft(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                } else if (e.key === 'Escape') {
+                  setWidthDraft(null);
+                  e.currentTarget.blur();
                 }
               }}
               className="w-14 bg-transparent text-right font-mono text-xs text-zinc-900 outline-none dark:text-zinc-100"
             />
             <span className="text-zinc-400">×</span>
             <input
-              type="number"
-              min={5}
-              max={500}
-              step={0.5}
+              type="text"
+              inputMode="decimal"
               aria-label="Alto del pliego en cm"
-              value={sheetConfig.heightCm}
+              value={heightDraft ?? String(sheetConfig.heightCm)}
+              onFocus={(e) => {
+                setHeightDraft(String(sheetConfig.heightCm));
+                e.currentTarget.select();
+              }}
               onChange={(e) => {
-                const value = Number(e.target.value);
-                if (Number.isFinite(value) && value >= 5) {
-                  updateSheetConfig({ heightCm: value });
+                const raw = e.target.value;
+                setHeightDraft(raw);
+                const parsed = Number(raw.replace(',', '.'));
+                if (
+                  raw.trim() !== '' &&
+                  Number.isFinite(parsed) &&
+                  parsed >= 1 &&
+                  parsed <= 1000
+                ) {
+                  updateSheetConfig({ heightCm: Math.round(parsed * 100) / 100 });
+                }
+              }}
+              onBlur={() => {
+                if (heightDraft !== null) {
+                  const parsed = Number(heightDraft.replace(',', '.'));
+                  if (Number.isFinite(parsed) && parsed > 0) {
+                    const clamped = Math.min(1000, Math.max(1, Math.round(parsed * 100) / 100));
+                    updateSheetConfig({ heightCm: clamped });
+                  }
+                }
+                setHeightDraft(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                } else if (e.key === 'Escape') {
+                  setHeightDraft(null);
+                  e.currentTarget.blur();
                 }
               }}
               className="w-14 bg-transparent text-right font-mono text-xs text-zinc-900 outline-none dark:text-zinc-100"
@@ -386,16 +445,43 @@ export function TopToolbar({
           <Ruler className="h-3.5 w-3.5 text-zinc-400" />
           <span className="hidden sm:inline">Margen</span>
           <input
-            type="number"
-            min={0}
-            max={10}
-            step={0.1}
+            type="text"
+            inputMode="decimal"
             aria-label="Margen entre piezas en cm"
-            value={sheetConfig.marginCm}
+            value={marginDraft ?? String(sheetConfig.marginCm)}
+            onFocus={(e) => {
+              setMarginDraft(String(sheetConfig.marginCm));
+              e.currentTarget.select();
+            }}
             onChange={(e) => {
-              const value = Number(e.target.value);
-              if (Number.isFinite(value) && value >= 0) {
-                updateSheetConfig({ marginCm: value, spacingCm: value });
+              const raw = e.target.value;
+              setMarginDraft(raw);
+              const parsed = Number(raw.replace(',', '.'));
+              if (
+                raw.trim() !== '' &&
+                Number.isFinite(parsed) &&
+                parsed >= 0 &&
+                parsed <= 10
+              ) {
+                const rounded = Math.round(parsed * 100) / 100;
+                updateSheetConfig({ marginCm: rounded, spacingCm: rounded });
+              }
+            }}
+            onBlur={() => {
+              if (marginDraft !== null) {
+                const parsed = Number(marginDraft.replace(',', '.'));
+                if (Number.isFinite(parsed)) {
+                  const clamped = Math.min(10, Math.max(0, Math.round(parsed * 100) / 100));
+                  updateSheetConfig({ marginCm: clamped, spacingCm: clamped });
+                }
+              }
+              setMarginDraft(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+              else if (e.key === 'Escape') {
+                setMarginDraft(null);
+                e.currentTarget.blur();
               }
             }}
             className="w-11 bg-transparent text-right font-mono text-xs text-zinc-900 outline-none dark:text-zinc-100"
@@ -410,16 +496,42 @@ export function TopToolbar({
         >
           <span>Máx/pliego</span>
           <input
-            type="number"
-            min={0}
-            max={500}
-            step={10}
+            type="text"
+            inputMode="decimal"
             aria-label="Largo máximo por pliego en cm (0 para continuo)"
-            value={sheetConfig.maxSheetLengthCm ?? 100}
+            value={maxLenDraft ?? String(sheetConfig.maxSheetLengthCm ?? 100)}
+            onFocus={(e) => {
+              setMaxLenDraft(String(sheetConfig.maxSheetLengthCm ?? 100));
+              e.currentTarget.select();
+            }}
             onChange={(e) => {
-              const value = Number(e.target.value);
-              if (Number.isFinite(value) && value >= 0) {
-                updateSheetConfig({ maxSheetLengthCm: value });
+              const raw = e.target.value;
+              setMaxLenDraft(raw);
+              const parsed = Number(raw.replace(',', '.'));
+              if (
+                raw.trim() !== '' &&
+                Number.isFinite(parsed) &&
+                parsed >= 0 &&
+                parsed <= 1000
+              ) {
+                updateSheetConfig({ maxSheetLengthCm: Math.round(parsed * 100) / 100 });
+              }
+            }}
+            onBlur={() => {
+              if (maxLenDraft !== null) {
+                const parsed = Number(maxLenDraft.replace(',', '.'));
+                if (Number.isFinite(parsed)) {
+                  const clamped = Math.min(1000, Math.max(0, Math.round(parsed * 100) / 100));
+                  updateSheetConfig({ maxSheetLengthCm: clamped });
+                }
+              }
+              setMaxLenDraft(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+              else if (e.key === 'Escape') {
+                setMaxLenDraft(null);
+                e.currentTarget.blur();
               }
             }}
             className="w-12 bg-transparent text-right font-mono text-xs text-zinc-900 outline-none dark:text-zinc-100"
