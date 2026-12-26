@@ -37,6 +37,8 @@ export interface ExportSheetResult {
   mirrored: boolean;
   modalityLabel: string;
   providerSummaryText: string;
+  /** Ready-to-download Object URL so the user can manually re-trigger download if blocked. */
+  downloadUrl?: string;
 }
 
 /**
@@ -85,6 +87,25 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+async function loadDesignImageResilient(
+  item: DesignItem,
+): Promise<HTMLImageElement> {
+  try {
+    return await loadImage(item.src);
+  } catch {
+    if (item.originalSrc && item.originalSrc !== item.src) {
+      try {
+        return await loadImage(item.originalSrc);
+      } catch {
+        // Fall through to descriptive error
+      }
+    }
+    throw new Error(
+      `No se pudo leer la imagen "${item.name}". Vuelve a subirla o recarga el proyecto.`,
+    );
+  }
+}
+
 function buildCanvasFilterString(filters?: DesignFilters): string {
   if (!filters) return 'none';
   const b = filters.brightness ?? 100;
@@ -94,16 +115,26 @@ function buildCanvasFilterString(filters?: DesignFilters): string {
   return `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
+function triggerBlobDownload(blob: Blob, filename: string): string {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
+  anchor.rel = 'noopener';
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
+  return url;
+}
 
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+function nextAnimationFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => resolve());
+    } else {
+      setTimeout(resolve, 16);
+    }
+  });
 }
 
 /**
@@ -210,7 +241,7 @@ async function renderSingleSheetBlob(
 
   for (let i = 0; i < sheetDesigns.length; i++) {
     const item = sheetDesigns[i];
-    const image = await loadImage(item.src);
+    const image = await loadDesignImageResilient(item);
 
     const xPx = cmToPrintPx(item.xCm, PRINT_DPI);
     const yPx = cmToPrintPx(item.yCm, PRINT_DPI);
@@ -218,7 +249,10 @@ async function renderSingleSheetBlob(
     const itemHeightPx = cmToPrintPx(item.heightCm, PRINT_DPI);
 
     ctx.save();
-    ctx.filter = buildCanvasFilterString(item.filters);
+    const filterStr = buildCanvasFilterString(item.filters);
+    if (filterStr !== 'none' && 'filter' in ctx) {
+      ctx.filter = filterStr;
+    }
     ctx.translate(xPx, yPx);
     if (item.rotation !== 0) {
       ctx.rotate((item.rotation * Math.PI) / 180);
@@ -233,13 +267,15 @@ async function renderSingleSheetBlob(
     drawCutGuidesAndLabels300Dpi(ctx, sheetDesigns, sheetConfig);
   }
 
+  await nextAnimationFrame();
+
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((result) => {
-      if (result) resolve(result);
+      if (result && result.size > 0) resolve(result);
       else
         reject(
           new Error(
-            'El navegador no pudo codificar el PNG de alta resolución (posible falta de memoria).',
+            `El navegador no pudo generar el PNG de ${widthPx} × ${heightPx} px (límite de memoria del equipo). Reduce el largo del pliego o activa "Máx/pliego" en 80–100 cm para dividirlo automáticamente.`,
           ),
         );
     }, 'image/png');
@@ -336,11 +372,12 @@ export async function exportSheetToPng300Dpi(
   }
 
   let finalFilename: string;
+  let downloadUrl: string | undefined;
 
   if (renderedSheets.length === 1) {
     onProgress?.({ percent: 94, stageText: 'Generando PNG a 300 DPI...' });
     finalFilename = renderedSheets[0].filename;
-    triggerBlobDownload(renderedSheets[0].blob, finalFilename);
+    downloadUrl = triggerBlobDownload(renderedSheets[0].blob, finalFilename);
   } else if (multiMode === 'zip') {
     onProgress?.({
       percent: 92,
@@ -353,14 +390,15 @@ export async function exportSheetToPng300Dpi(
     const zipBlob = await zip.generateAsync({ type: 'blob' });
     totalSizeBytes = zipBlob.size;
     finalFilename = `imprifit-${renderedSheets.length}-pliegos-300dpi${mirrorSuffix}.zip`;
-    triggerBlobDownload(zipBlob, finalFilename);
+    downloadUrl = triggerBlobDownload(zipBlob, finalFilename);
   } else {
     onProgress?.({
       percent: 94,
       stageText: `Descargando ${renderedSheets.length} pliegos PNG...`,
     });
     for (const sheet of renderedSheets) {
-      triggerBlobDownload(sheet.blob, sheet.filename);
+      const u = triggerBlobDownload(sheet.blob, sheet.filename);
+      window.setTimeout(() => URL.revokeObjectURL(u), 60_000);
     }
     finalFilename = `${renderedSheets.length} archivos PNG (${renderedSheets[0].filename}...)`;
   }
@@ -393,5 +431,6 @@ export async function exportSheetToPng300Dpi(
     mirrored: Boolean(sheetConfig.mirrorExport),
     modalityLabel,
     providerSummaryText,
+    downloadUrl,
   };
 }

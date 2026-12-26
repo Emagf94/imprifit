@@ -692,10 +692,6 @@ export function MaskBrushModal({ design, onClose }: MaskBrushModalProps) {
       const nextSrc = URL.createObjectURL(finalBlob);
       const originalSrc = design.originalSrc ?? design.src;
 
-      if (design.src !== originalSrc && design.src.startsWith('blob:')) {
-        URL.revokeObjectURL(design.src);
-      }
-
       const nextWidthCm = roundTwo(
         Math.max(0.5, finalWidth / Math.max(1, meta.pxPerCmX)),
       );

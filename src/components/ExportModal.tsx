@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
@@ -6,6 +7,7 @@ import {
   FileText,
   FlipHorizontal2,
   Loader2,
+  RotateCcw,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -19,7 +21,9 @@ export interface ExportModalProps {
   isExporting: boolean;
   progress: ExportProgressUpdate;
   result: ExportSheetResult | null;
+  error?: string | null;
   onClose: () => void;
+  onRetry?: () => void;
   onPrintWorkOrder: () => void;
   onExportWithMode?: (mode: MultiSheetExportMode) => void;
 }
@@ -28,13 +32,15 @@ export function ExportModal({
   isExporting,
   progress,
   result,
+  error,
   onClose,
+  onRetry,
   onPrintWorkOrder,
   onExportWithMode,
 }: ExportModalProps) {
   const [copied, setCopied] = useState(false);
 
-  if (!isExporting && !result) return null;
+  if (!isExporting && !result && !error) return null;
 
   const handleCopySummary = async () => {
     if (!result) return;
@@ -89,6 +95,42 @@ export function ExportModal({
               <p className="font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-300">
                 {progress.percent}%
               </p>
+            </div>
+          </div>
+        ) : error ? (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 pr-6">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-500/15 text-red-600 dark:text-red-400">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-zinc-900 dark:text-white">
+                  No se pudo completar la exportación
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-red-700 dark:text-red-300">
+                  {error}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reintentar</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                Cerrar
+              </button>
             </div>
           </div>
         ) : (
@@ -197,6 +239,18 @@ export function ExportModal({
                     <span>PNGs individuales</span>
                   </button>
                 </div>
+              )}
+
+              {/* Direct manual download fallback button (useful on Safari/PWA if auto-download was blocked) */}
+              {result.downloadUrl && (
+                <a
+                  href={result.downloadUrl}
+                  download={result.filename}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Descargar archivo nuevamente</span>
+                </a>
               )}
 
               {/* Bottom actions */}

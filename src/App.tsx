@@ -76,6 +76,7 @@ export function App() {
   const [exportResult, setExportResult] = useState<ExportSheetResult | null>(
     null,
   );
+  const [exportError, setExportError] = useState<string | null>(null);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isSuperAdminOpen, setIsSuperAdminOpen] = useState(false);
   const [isProvidersOpen, setIsProvidersOpen] = useState(false);
@@ -208,17 +209,23 @@ export function App() {
         targetHeightCm,
       );
       if (!validation.valid) {
+        const msg =
+          validation.warningMessage ??
+          'El tamaño del pliego excede el límite seguro del navegador.';
+        setExportError(msg);
         setAlert({
           type: 'warning',
-          message:
-            validation.warningMessage ??
-            'El tamaño del pliego excede el límite seguro del navegador.',
+          message: msg,
         });
         return;
       }
 
+      if (exportResult?.downloadUrl) {
+        URL.revokeObjectURL(exportResult.downloadUrl);
+      }
       setIsExporting(true);
       setExportResult(null);
+      setExportError(null);
       setExportProgress({
         percent: 0,
         stageText: `Preparando diseños 0/${designs.length}...`,
@@ -235,18 +242,20 @@ export function App() {
         recordExport();
         setExportResult(result);
       } catch (error) {
+        const msg =
+          error instanceof Error
+            ? error.message
+            : 'No se pudo exportar el pliego.';
+        setExportError(msg);
         setAlert({
           type: 'error',
-          message:
-            error instanceof Error
-              ? error.message
-              : 'No se pudo exportar el pliego.',
+          message: msg,
         });
       } finally {
         setIsExporting(false);
       }
     },
-    [canExportToday, recordExport],
+    [canExportToday, exportResult?.downloadUrl, recordExport],
   );
 
   const handlePrintWorkOrder = useCallback(() => {
@@ -392,12 +401,20 @@ export function App() {
         <PropertiesPanel />
       </div>
 
-      {/* High-resolution export progress & success modal */}
+      {/* High-resolution export progress, error & success modal */}
       <ExportModal
         isExporting={isExporting}
         progress={exportProgress}
         result={exportResult}
-        onClose={() => setExportResult(null)}
+        error={exportError}
+        onClose={() => {
+          if (exportResult?.downloadUrl) {
+            URL.revokeObjectURL(exportResult.downloadUrl);
+          }
+          setExportResult(null);
+          setExportError(null);
+        }}
+        onRetry={() => void handleExportPng()}
         onPrintWorkOrder={handlePrintWorkOrder}
         onExportWithMode={(mode) => void handleExportPng(mode)}
       />

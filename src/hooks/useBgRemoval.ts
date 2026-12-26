@@ -209,14 +209,6 @@ class BgRemovalQueueController {
       const nextSrc = URL.createObjectURL(blob);
       const originalSrc = currentDesign.originalSrc ?? currentDesign.src;
 
-      if (
-        currentDesign.bgRemoved &&
-        currentDesign.src !== originalSrc &&
-        currentDesign.src.startsWith('blob:')
-      ) {
-        URL.revokeObjectURL(currentDesign.src);
-      }
-
       const { widthCm, heightCm } = computeTrimmedCmDimensions(
         currentDesign.widthCm,
         currentDesign.heightCm,

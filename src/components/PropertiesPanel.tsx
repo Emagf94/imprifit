@@ -248,13 +248,6 @@ export function PropertiesPanel() {
       });
       const originalSrc = selectedDesign.originalSrc ?? selectedDesign.src;
 
-      if (
-        selectedDesign.src !== originalSrc &&
-        selectedDesign.src.startsWith('blob:')
-      ) {
-        URL.revokeObjectURL(selectedDesign.src);
-      }
-
       updateDesign(selectedDesign.id, {
         src: result.url,
         originalSrc,

@@ -390,11 +390,6 @@ export function ImageCropModal({ design, onClose }: ImageCropModalProps) {
       const originalSrc = design.originalSrc ?? design.src;
       const nextSrc = URL.createObjectURL(blob);
 
-      // Revoke old non-original blob URL to avoid memory leaks.
-      if (design.src !== originalSrc && design.src.startsWith('blob:')) {
-        URL.revokeObjectURL(design.src);
-      }
-
       const nextEffectiveDpi = computeEffectiveDpi(
         cropPx.width,
         cropPx.height,
