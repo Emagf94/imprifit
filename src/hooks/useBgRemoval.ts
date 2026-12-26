@@ -369,6 +369,15 @@ class BgRemovalQueueController {
     }
 
     if (message.type === 'error') {
+      // If a worker ever hits a WASM memory error, terminate it so the OS reclaims the WASM heap.
+      if (/bad_alloc|memory|memoria|oom/i.test(message.message) && this.worker) {
+        try {
+          this.worker.terminate();
+        } catch {
+          // Ignore terminate error
+        }
+        this.worker = null;
+      }
       this.failActiveJob(message.message);
       return;
     }

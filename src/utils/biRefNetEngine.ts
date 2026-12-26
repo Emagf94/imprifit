@@ -223,8 +223,10 @@ async function loadBiRefNetModel(
 }> {
   const hasWebGpu = await detectWebGpuSupport();
 
-  // If this CPU/WASM32 device previously hit std::bad_alloc with BiRefNet, go straight to RMBG-1.4 q8.
-  if (!hasWebGpu && wasmBiRefNetOom) {
+  // In 32-bit WebAssembly (CPU), BiRefNet at 1024x1024 exceeds the 2 GB WASM32 linear
+  // memory limit and throws std::bad_alloc (which permanently fragments the WASM heap).
+  // Go straight to briaai/RMBG-1.4 (q8, 42 MB, 1024x1024) on CPU/WASM for 100% reliability!
+  if (!hasWebGpu || wasmBiRefNetOom) {
     const rmbg = await loadRmbgFallbackModel(onProgress, onBackendDetected);
     return { ...rmbg, isRmbgFallback: true };
   }
@@ -233,13 +235,13 @@ async function loadBiRefNetModel(
     currentModel &&
     currentProcessor &&
     currentModelKey === modelKey &&
-    currentBackend
+    currentBackend === 'webgpu'
   ) {
-    onBackendDetected?.(currentBackend);
+    onBackendDetected?.('webgpu');
     return {
       model: currentModel,
       processor: currentProcessor,
-      backend: currentBackend,
+      backend: 'webgpu',
       isRmbgFallback: false,
     };
   }
@@ -252,80 +254,37 @@ async function loadBiRefNetModel(
   const spec = BG_REMOVAL_MODELS[modelKey];
   const progressCallback = createDownloadProgressTracker(onProgress);
 
-  // Attempt WebGPU fp16 first when available, then low-memory WASM fp16, then WASM fp32.
-  const attempts: Array<{
-    device: BgRemovalExecutionBackend;
-    dtype: 'fp16' | 'fp32';
-  }> = hasWebGpu
-    ? [
-        { device: 'webgpu', dtype: 'fp16' },
-        { device: 'wasm', dtype: 'fp16' },
-        { device: 'wasm', dtype: 'fp32' },
-      ]
-    : [
-        { device: 'wasm', dtype: 'fp16' },
-        { device: 'wasm', dtype: 'fp32' },
-      ];
+  try {
+    onBackendDetected?.('webgpu');
+    const loadedModel = await AutoModel.from_pretrained(spec.modelId, {
+      device: 'webgpu',
+      dtype: 'fp16',
+      progress_callback: progressCallback,
+    });
+    const loadedProcessor = await AutoProcessor.from_pretrained(spec.modelId, {
+      progress_callback: progressCallback,
+    });
 
-  let loadedModel: PreTrainedModel | null = null;
-  let chosenBackend: BgRemovalExecutionBackend = hasWebGpu ? 'webgpu' : 'wasm';
-  let lastError: unknown = null;
+    currentModel = loadedModel;
+    currentProcessor = loadedProcessor;
+    currentModelKey = modelKey;
+    currentBackend = 'webgpu';
+    onBackendDetected?.('webgpu');
 
-  for (const attempt of attempts) {
-    try {
-      onBackendDetected?.(attempt.device);
-      loadedModel = await AutoModel.from_pretrained(spec.modelId, {
-        device: attempt.device,
-        dtype: attempt.dtype,
-        progress_callback: progressCallback,
-        ...(attempt.device === 'wasm'
-          ? {
-              session_options: {
-                enableCpuMemArena: false,
-                enableMemPattern: false,
-                executionMode: 'sequential',
-              },
-            }
-          : {}),
-      });
-      chosenBackend = attempt.device;
-      break;
-    } catch (err) {
-      lastError = err;
-    }
+    return {
+      model: loadedModel,
+      processor: loadedProcessor,
+      backend: 'webgpu',
+      isRmbgFallback: false,
+    };
+  } catch {
+    // WebGPU init failed (e.g., VRAM or driver limit) -> fall back cleanly to 42 MB RMBG-1.4 q8 on WASM
+    webGpuFailedAtRuntime = true;
+    cachedWebGpuSupport = false;
+    wasmBiRefNetOom = true;
+    const rmbg = await loadRmbgFallbackModel(onProgress, onBackendDetected);
+    return { ...rmbg, isRmbgFallback: true };
   }
-
-  if (!loadedModel) {
-    // If BiRefNet couldn't even load into WASM32 memory, fall back cleanly to 42 MB RMBG-1.4 q8.
-    const msg = lastError instanceof Error ? lastError.message : String(lastError);
-    if (/bad_alloc|out of memory|oom|allocation|memory/i.test(msg)) {
-      wasmBiRefNetOom = true;
-      const rmbg = await loadRmbgFallbackModel(onProgress, onBackendDetected);
-      return { ...rmbg, isRmbgFallback: true };
-    }
-    throw lastError instanceof Error
-      ? lastError
-      : new Error(
-          `No se pudo cargar el modelo ${spec.shortLabel}. Verifica tu conexión o memoria disponible.`,
-        );
-  }
-
-  const loadedProcessor = await AutoProcessor.from_pretrained(spec.modelId, {
-    progress_callback: progressCallback,
-  });
-
-  currentModel = loadedModel;
-  currentProcessor = loadedProcessor;
-  currentModelKey = modelKey;
-  currentBackend = chosenBackend;
-  onBackendDetected?.(chosenBackend);
-
-  return {
-    model: loadedModel,
-    processor: loadedProcessor,
-    backend: chosenBackend,
-    isRmbgFallback: false,
-  };
 }
 
 /**
