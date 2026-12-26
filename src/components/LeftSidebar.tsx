@@ -8,7 +8,6 @@ import {
   Minus,
   Plus,
   Shirt,
-  Sparkles,
   Tag,
   Trash2,
   Upload,
@@ -99,11 +98,9 @@ export function LeftSidebar() {
     phase,
     queuedDesignIds,
     error,
-    removeBackgroundForDesign,
     clearError,
   } = useBgRemoval();
 
-  const [autoRemoveBg, setAutoRemoveBg] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [checkedGroupIds, setCheckedGroupIds] = useState<string[]>([]);
   const [batchWidth, setBatchWidth] = useState('10');
@@ -167,8 +164,8 @@ export function LeftSidebar() {
         let naturalWidth = 0;
         let naturalHeight = 0;
 
-        // For pasted or transparent PNG/WEBP when AI bg removal is OFF, auto-trim empty edges.
-        if (!autoRemoveBg && (file.type === 'image/png' || file.type === 'image/webp')) {
+        // For pasted or transparent PNG/WEBP, auto-trim empty transparent edges.
+        if (file.type === 'image/png' || file.type === 'image/webp') {
           try {
             const trimmed = await autoTrim(file);
             finalBlob = trimmed.blob;
@@ -216,7 +213,7 @@ export function LeftSidebar() {
                 ? `Pegado ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                 : 'Diseño';
 
-          const created = addDesign({
+          addDesign({
             name: cleanName,
             src: objectUrl,
             naturalWidth,
@@ -232,10 +229,6 @@ export function LeftSidebar() {
           });
 
           addedCount++;
-
-          if (autoRemoveBg) {
-            removeBackgroundForDesign(created.id);
-          }
         } catch {
           URL.revokeObjectURL(objectUrl);
         }
@@ -250,8 +243,6 @@ export function LeftSidebar() {
     },
     [
       addDesign,
-      autoRemoveBg,
-      removeBackgroundForDesign,
       sheetConfig.heightCm,
       sheetConfig.marginCm,
       sheetConfig.widthCm,
@@ -497,29 +488,6 @@ export function LeftSidebar() {
             <span>{pasteNotice}</span>
           </div>
         )}
-
-        {/* Auto-remove background switch */}
-        <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/70">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-500 dark:text-violet-400" />
-            <span className="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">
-              Quitar fondo IA al subir/pegar
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoRemoveBg}
-            onClick={() => setAutoRemoveBg((prev) => !prev)}
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${autoRemoveBg ? 'bg-violet-500' : 'bg-zinc-300 dark:bg-zinc-700'
-              }`}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${autoRemoveBg ? 'translate-x-4.5' : 'translate-x-1'
-                }`}
-            />
-          </button>
-        </label>
 
         {/* AI Progress Bar */}
         {isProcessing && (
