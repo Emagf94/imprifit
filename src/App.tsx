@@ -6,6 +6,7 @@ import { CanvasWorkspace } from './components/CanvasWorkspace';
 import { ExportModal } from './components/ExportModal';
 import { LandingPage } from './components/LandingPage';
 import { LeftSidebar } from './components/LeftSidebar';
+import { MaskBrushModal } from './components/MaskBrushModal';
 import { ProfitabilityBar } from './components/ProfitabilityBar';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { ProvidersModal } from './components/ProvidersModal';
@@ -53,6 +54,18 @@ export function App() {
   const initAuthListener = useAuthStore((state) => state.initAuthListener);
   const canExportToday = useAuthStore((state) => state.canExportToday);
   const recordExport = useAuthStore((state) => state.recordExport);
+
+  const brushRefineDesignId = useSheetStore(
+    (state) => state.brushRefineDesignId,
+  );
+  const setBrushRefineDesignId = useSheetStore(
+    (state) => state.setBrushRefineDesignId,
+  );
+  const brushRefineDesign = useSheetStore(
+    (state) =>
+      state.designs.find((item) => item.id === state.brushRefineDesignId) ??
+      null,
+  );
 
   const [alert, setAlert] = useState<WorkspaceAlert | null>(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -373,6 +386,14 @@ export function App() {
 
       {/* Commercial Quote & Profit Margin Modal */}
       {isQuoteOpen && <QuoteModal onClose={() => setIsQuoteOpen(false)} />}
+
+      {/* Circular Brush Cutout Refinement Modal (Erase & Restore) */}
+      {brushRefineDesignId && brushRefineDesign && (
+        <MaskBrushModal
+          design={brushRefineDesign}
+          onClose={() => setBrushRefineDesignId(null)}
+        />
+      )}
     </div>
   );
 }

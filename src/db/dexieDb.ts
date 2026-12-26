@@ -3,6 +3,7 @@ import {
   useSheetStore,
   type DesignFilters,
   type DesignItem,
+  type DesignTrimOffset,
   type SheetConfig,
 } from '../store/useSheetStore';
 
@@ -18,6 +19,7 @@ export interface StoredDesignMetadata {
   name: string;
   assetId: string;
   originalAssetId?: string;
+  trimOffset?: DesignTrimOffset;
   naturalWidth: number;
   naturalHeight: number;
   xCm: number;
@@ -126,6 +128,7 @@ export async function saveProjectToIndexedDb(
         name: item.name,
         assetId,
         originalAssetId,
+        trimOffset: item.trimOffset,
         naturalWidth: item.naturalWidth,
         naturalHeight: item.naturalHeight,
         xCm: item.xCm,
@@ -195,6 +198,7 @@ export async function hydrateProjectFromIndexedDb(): Promise<boolean> {
       assetId: meta.assetId,
       src,
       originalSrc,
+      trimOffset: meta.trimOffset,
       naturalWidth: meta.naturalWidth,
       naturalHeight: meta.naturalHeight,
       xCm: meta.xCm,

@@ -6,6 +6,7 @@ import {
   Eye,
   Loader2,
   Lock,
+  Paintbrush,
   RotateCcw,
   RotateCw,
   ShieldAlert,
@@ -61,6 +62,9 @@ export function PropertiesPanel() {
   const alphaCheckPreview = useSheetStore((state) => state.alphaCheckPreview);
   const setAlphaCheckPreview = useSheetStore(
     (state) => state.setAlphaCheckPreview,
+  );
+  const setBrushRefineDesignId = useSheetStore(
+    (state) => state.setBrushRefineDesignId,
   );
   const updateDesign = useSheetStore((state) => state.updateDesign);
   const addDesign = useSheetStore((state) => state.addDesign);
@@ -606,6 +610,16 @@ export function PropertiesPanel() {
             )}
           </button>
 
+          <button
+            type="button"
+            disabled={Boolean(selectedDesign.isProcessingBg)}
+            onClick={() => setBrushRefineDesignId(selectedDesign.id)}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-violet-500/40 bg-violet-500/15 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-50 dark:text-violet-200"
+          >
+            <Paintbrush className="h-4 w-4" />
+            <span>Ajustar con pincel (Borrar / Restaurar)</span>
+          </button>
+
           {selectedDesign.originalSrc &&
             selectedDesign.originalSrc !== selectedDesign.src && (
               <button
@@ -619,6 +633,7 @@ export function PropertiesPanel() {
                     const nextHeightCm = roundTwo(Math.max(0.5, nextWidthCm / aspect));
                     updateDesign(selectedDesign.id, {
                       src: originalSrc,
+                      trimOffset: undefined,
                       naturalWidth: img.naturalWidth,
                       naturalHeight: img.naturalHeight,
                       widthCm: nextWidthCm,

@@ -50,6 +50,13 @@ export const DEFAULT_DESIGN_FILTERS: DesignFilters = {
   saturation: 100,
 };
 
+export interface DesignTrimOffset {
+  x: number;
+  y: number;
+  originalWidth: number;
+  originalHeight: number;
+}
+
 export interface DesignItem {
   id: string;
   /** Groups copies of the same artwork together for sidebar copy-count management. */
@@ -67,6 +74,8 @@ export interface DesignItem {
   src: string;
   /** Original image source prior to AI background removal. */
   originalSrc?: string;
+  /** Exact offset of the trimmed `src` inside `originalSrc` for pixel-accurate brush restore. */
+  trimOffset?: DesignTrimOffset;
   /** Intrinsic image width in pixels. */
   naturalWidth: number;
   /** Intrinsic image height in pixels. */
@@ -109,10 +118,12 @@ export interface SheetState {
   providers: PrintProvider[];
   selectedProviderId: string;
   alphaCheckPreview: AlphaCheckPreview | null;
+  brushRefineDesignId: string | null;
 
   updateSheetConfig: (updates: Partial<SheetConfig>) => void;
   setActiveSheetIndex: (index: number) => void;
   setAlphaCheckPreview: (preview: AlphaCheckPreview | null) => void;
+  setBrushRefineDesignId: (id: string | null) => void;
   selectProvider: (id: string) => void;
   addProvider: (input: Omit<PrintProvider, 'id'>) => PrintProvider;
   updateProvider: (
@@ -254,6 +265,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
   providers: INITIAL_PROVIDERS,
   selectedProviderId: INITIAL_PROVIDERS[0]?.id ?? DEFAULT_PROVIDERS[0].id,
   alphaCheckPreview: null,
+  brushRefineDesignId: null,
 
   updateSheetConfig: (updates) =>
     set((state) => ({
@@ -277,6 +289,8 @@ export const useSheetStore = create<SheetState>((set, get) => ({
       }
       return { alphaCheckPreview: preview };
     }),
+
+  setBrushRefineDesignId: (id) => set({ brushRefineDesignId: id }),
 
   selectProvider: (id) =>
     set((state) => {

@@ -1,5 +1,5 @@
 import { removeBackground } from '@imgly/background-removal';
-import { autoTrim } from '../utils/autoTrim';
+import { autoTrim, type CropBounds } from '../utils/autoTrim';
 
 export type BgRemovalPhase = 'downloading' | 'processing';
 
@@ -23,6 +23,7 @@ export type BgRemovalWorkerResponse =
       height: number;
       originalWidth: number;
       originalHeight: number;
+      cropBounds: CropBounds;
     }
   | {
       type: 'error';
@@ -88,6 +89,7 @@ workerScope.onmessage = async (event: MessageEvent<BgRemovalWorkerRequest>) => {
       height: trimmed.height,
       originalWidth: trimmed.originalWidth,
       originalHeight: trimmed.originalHeight,
+      cropBounds: trimmed.cropBounds,
     });
   } catch (error) {
     const message =

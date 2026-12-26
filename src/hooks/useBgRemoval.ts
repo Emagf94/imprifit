@@ -201,6 +201,12 @@ class BgRemovalQueueController {
         store.updateDesign(designId, {
           src: nextSrc,
           originalSrc,
+          trimOffset: {
+            x: message.cropBounds.x,
+            y: message.cropBounds.y,
+            originalWidth: message.originalWidth,
+            originalHeight: message.originalHeight,
+          },
           naturalWidth: message.width,
           naturalHeight: message.height,
           widthCm,

@@ -1,23 +1,28 @@
-import { Sparkles } from 'lucide-react';
+import { Check, Paintbrush, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBgRemoval } from '../hooks/useBgRemoval';
 import { useSheetStore } from '../store/useSheetStore';
 import { AIImageLoader } from './AIImageLoader';
 
 /**
- * Sleek obsidian AI processing modal powered by AIImageLoader (3D Chromatic
+ * Sleek obsidian AI processing modal powered by AIImageLoader (Flat 2D Chromatic
  * Halftone Dot-Matrix Wave + Progressive Denoising Reveal) whenever local AI
- * background removal is running.
+ * background removal is running, offering instant brush refinement right after cutout.
  */
 export function AiProcessingOverlay() {
   const { isProcessing, activeDesignId, progress, phase, queuedDesignIds } =
     useBgRemoval();
   const designs = useSheetStore((state) => state.designs);
+  const selectDesign = useSheetStore((state) => state.selectDesign);
+  const setBrushRefineDesignId = useSheetStore(
+    (state) => state.setBrushRefineDesignId,
+  );
 
   const [revealingDesignId, setRevealingDesignId] = useState<string | null>(
     null,
   );
   const [smoothProgress, setSmoothProgress] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
 
   const lastActiveIdRef = useRef<string | null>(null);
   const dismissTimerRef = useRef<number | null>(null);
@@ -69,12 +74,57 @@ export function AiProcessingOverlay() {
     };
   }, []);
 
+  const dismissOverlay = useCallback(() => {
+    if (dismissTimerRef.current !== null) {
+      window.clearTimeout(dismissTimerRef.current);
+      dismissTimerRef.current = null;
+    }
+    setRevealingDesignId(null);
+    setSmoothProgress(0);
+    setIsHovered(false);
+  }, []);
+
   const handleRevealComplete = useCallback(() => {
+    if (dismissTimerRef.current !== null) {
+      window.clearTimeout(dismissTimerRef.current);
+    }
+    if (!isHovered) {
+      dismissTimerRef.current = window.setTimeout(() => {
+        setRevealingDesignId(null);
+        setSmoothProgress(0);
+      }, 5000);
+    }
+  }, [isHovered]);
+
+  // Pause auto-dismiss while hovering the reveal card so the user can click "Ajustar con pincel".
+  useEffect(() => {
+    if (isProcessing || !revealingDesignId) return;
+    if (isHovered) {
+      if (dismissTimerRef.current !== null) {
+        window.clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = null;
+      }
+      return;
+    }
     dismissTimerRef.current = window.setTimeout(() => {
       setRevealingDesignId(null);
       setSmoothProgress(0);
-    }, 600);
-  }, []);
+    }, 5000);
+    return () => {
+      if (dismissTimerRef.current !== null) {
+        window.clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = null;
+      }
+    };
+  }, [isHovered, isProcessing, revealingDesignId]);
+
+  const handleOpenBrushRefine = useCallback(() => {
+    if (!revealingDesignId) return;
+    const targetId = revealingDesignId;
+    dismissOverlay();
+    selectDesign(targetId);
+    setBrushRefineDesignId(targetId);
+  }, [dismissOverlay, revealingDesignId, selectDesign, setBrushRefineDesignId]);
 
   const displayDesignId = isProcessing ? activeDesignId : revealingDesignId;
 
@@ -103,9 +153,15 @@ export function AiProcessingOverlay() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-6 backdrop-blur-md"
+      className={`absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-6 backdrop-blur-md ${
+        isProcessing ? 'pointer-events-none' : 'pointer-events-auto'
+      }`}
     >
-      <div className="w-full max-w-sm space-y-3 rounded-3xl border border-white/10 bg-[#0d0e11] p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+      <div
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        className="w-full max-w-sm space-y-3 rounded-3xl border border-white/10 bg-[#0d0e11] p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
+      >
         {/* Minimalist header */}
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-slate-300">
@@ -153,6 +209,28 @@ export function AiProcessingOverlay() {
             )}
           </div>
         </div>
+
+        {/* Post-cutout instant circular brush refine actions */}
+        {!isProcessing && displayDesign?.bgRemoved && (
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleOpenBrushRefine}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-violet-500"
+            >
+              <Paintbrush className="h-3.5 w-3.5" />
+              <span>Ajustar con pincel</span>
+            </button>
+            <button
+              type="button"
+              onClick={dismissOverlay}
+              className="flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Listo</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
