@@ -91,16 +91,34 @@ export default defineConfig({
               },
             },
           },
+          {
+            urlPattern: /\.(?:bin|json)(?:\?.*)?$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'imprifit-upscaler-weights',
+              expiration: {
+                maxEntries: 128,
+                maxAgeSeconds: ONE_YEAR_IN_SECONDS,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
         ],
       },
     }),
   ],
   build: {
-    chunkSizeWarningLimit: 600,
+    chunkSizeWarningLimit: 1800,
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
+            {
+              name: 'vendor-tfjs',
+              test: /node_modules[\\/](@tensorflow|upscaler|@upscalerjs)[\\/]/,
+            },
             {
               name: 'vendor-konva',
               test: /node_modules[\\/](konva|react-konva)[\\/]/,

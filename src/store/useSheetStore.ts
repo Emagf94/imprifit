@@ -31,12 +31,29 @@ export interface SheetConfig {
   mirrorExport: boolean;
 }
 
+export interface DesignFilters {
+  /** Brightness percentage (default 100, range 50..150). */
+  brightness: number;
+  /** Contrast percentage (default 100, range 50..150). */
+  contrast: number;
+  /** Saturation percentage (default 100, range 0..200). */
+  saturation: number;
+}
+
+export const DEFAULT_DESIGN_FILTERS: DesignFilters = {
+  brightness: 100,
+  contrast: 100,
+  saturation: 100,
+};
+
 export interface DesignItem {
   id: string;
   /** Groups copies of the same artwork together for sidebar copy-count management. */
   groupId?: string;
   /** Optional customer/order label (e.g., "Juan"). */
   orderTag?: string;
+  /** Optional color & contrast adjustments applied on canvas and 300 DPI export. */
+  filters?: DesignFilters;
   name: string;
   /** Optional IndexedDB (Dexie) asset key for offline persistence. */
   assetId?: string;

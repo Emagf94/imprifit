@@ -1,4 +1,8 @@
-import type { DesignItem, SheetConfig } from '../store/useSheetStore';
+import type {
+  DesignFilters,
+  DesignItem,
+  SheetConfig,
+} from '../store/useSheetStore';
 import { calculateUsedHeightCm } from './nesting';
 import { cmToPrintPx, PRINT_DPI } from './units';
 
@@ -72,6 +76,15 @@ function loadImage(src: string): Promise<HTMLImageElement> {
       reject(new Error('No se pudo cargar una de las imágenes del pliego.'));
     img.src = src;
   });
+}
+
+function buildCanvasFilterString(filters?: DesignFilters): string {
+  if (!filters) return 'none';
+  const b = filters.brightness ?? 100;
+  const c = filters.contrast ?? 100;
+  const s = filters.saturation ?? 100;
+  if (b === 100 && c === 100 && s === 100) return 'none';
+  return `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -149,6 +162,7 @@ export async function exportSheetToPng300Dpi(
     const itemHeightPx = cmToPrintPx(item.heightCm, PRINT_DPI);
 
     ctx.save();
+    ctx.filter = buildCanvasFilterString(item.filters);
     ctx.translate(xPx, yPx);
     if (item.rotation !== 0) {
       ctx.rotate((item.rotation * Math.PI) / 180);

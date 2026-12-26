@@ -1,6 +1,5 @@
 import type Konva from 'konva';
 import {
-  AlertTriangle,
   Grid2x2Plus,
   Maximize2,
   ZoomIn,
@@ -14,7 +13,6 @@ import {
   Line,
   Rect,
   Stage,
-  Tag,
   Text,
   Transformer,
 } from 'react-konva';
@@ -32,7 +30,6 @@ const MAX_ZOOM = 8;
 const ZOOM_STEP_FACTOR = 1.2;
 const WHEEL_ZOOM_FACTOR = 1.08;
 const FIT_PADDING_PX = 48;
-const LOW_DPI_THRESHOLD = 150;
 const MIN_DESIGN_PX = 5;
 
 const PREVIEW_BG_SWATCHES = [
@@ -101,9 +98,7 @@ function computeDesignEffectiveDpi(
 interface DesignImageNodeProps {
   design: DesignItem;
   previewOverrideSrc?: string | null;
-  isSelected: boolean;
   isPanMode: boolean;
-  viewportScale: number;
   onSelect: (id: string) => void;
   onCommitGeometry: (
     id: string,
@@ -122,9 +117,7 @@ interface DesignImageNodeProps {
 function DesignImageNode({
   design,
   previewOverrideSrc,
-  isSelected,
   isPanMode,
-  viewportScale,
   onSelect,
   onCommitGeometry,
   registerNode,
@@ -150,19 +143,50 @@ function DesignImageNode({
     };
   }, [effectiveSrc]);
 
+  const brightness = design.filters?.brightness ?? 100;
+  const contrast = design.filters?.contrast ?? 100;
+  const saturation = design.filters?.saturation ?? 100;
+
+  // Render live Canvas2D brightness/contrast/saturation filter when non-default.
+  const filteredDrawable = useMemo<CanvasImageSource | undefined>(() => {
+    if (!imageEl) return undefined;
+    if (
+      previewOverrideSrc ||
+      (brightness === 100 && contrast === 100 && saturation === 100)
+    ) {
+      return imageEl;
+    }
+
+    const maxPreview = 1200;
+    const scale = Math.min(
+      1,
+      maxPreview / Math.max(1, imageEl.naturalWidth, imageEl.naturalHeight),
+    );
+    const cw = Math.max(1, Math.round(imageEl.naturalWidth * scale));
+    const ch = Math.max(1, Math.round(imageEl.naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return imageEl;
+
+    ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`;
+    ctx.drawImage(imageEl, 0, 0, cw, ch);
+    return canvas;
+  }, [brightness, contrast, imageEl, previewOverrideSrc, saturation]);
+
   useEffect(() => {
     registerNode(design.id, imageRef.current);
     return () => {
       registerNode(design.id, null);
     };
-  }, [design.id, registerNode, imageEl]);
+  }, [design.id, registerNode, filteredDrawable]);
 
   const xPx = cmToScreenPx(design.xCm);
   const yPx = cmToScreenPx(design.yCm);
   const widthPx = cmToScreenPx(design.widthCm);
   const heightPx = cmToScreenPx(design.heightCm);
-  const isLowDpi =
-    design.effectiveDpi > 0 && design.effectiveDpi < LOW_DPI_THRESHOLD;
 
   const commitNode = (node: Konva.Image) => {
     const scaleX = node.scaleX();
@@ -201,7 +225,7 @@ function DesignImageNode({
   return (
     <KonvaImage
       ref={imageRef}
-      image={imageEl ?? undefined}
+      image={filteredDrawable}
       x={xPx}
       y={yPx}
       width={widthPx}
@@ -209,8 +233,6 @@ function DesignImageNode({
       rotation={design.rotation}
       opacity={design.isProcessingBg ? 0.55 : 1}
       draggable={!isPanMode}
-      stroke={isLowDpi ? '#ef4444' : undefined}
-      strokeWidth={isLowDpi ? (isSelected ? 2.5 : 1.5) / viewportScale : 0}
       onClick={(e) => {
         if (isPanMode) return;
         e.cancelBubble = true;
@@ -289,11 +311,6 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
     () => designs.find((item) => item.id === selectedId) ?? null,
     [designs, selectedId],
   );
-
-  const selectedIsLowDpi =
-    selectedDesign !== null &&
-    selectedDesign.effectiveDpi > 0 &&
-    selectedDesign.effectiveDpi < LOW_DPI_THRESHOLD;
 
   const activeProvider = useMemo(
     () =>
@@ -611,21 +628,6 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
       className={`relative h-full w-full overflow-hidden bg-zinc-100 select-none transition-colors dark:bg-zinc-950 ${cursorClass}`}
       onMouseLeave={handleStageMouseUp}
     >
-      {/* Low-DPI warning banner for the currently selected design */}
-      {selectedIsLowDpi && selectedDesign && (
-        <div
-          role="status"
-          className="pointer-events-none absolute top-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-500/40 bg-red-950/90 px-3.5 py-1.5 text-xs font-medium text-red-200 shadow-lg backdrop-blur"
-        >
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-400" />
-          <span>
-            Baja resolución en <strong>{selectedDesign.name}</strong>:{' '}
-            {selectedDesign.effectiveDpi} DPI (mínimo recomendado:{' '}
-            {LOW_DPI_THRESHOLD} DPI)
-          </span>
-        </div>
-      )}
-
       {containerSize.width > 0 && containerSize.height > 0 && (
         <Stage
           ref={stageRef}
@@ -803,48 +805,19 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
                     ? alphaCheckPreview.url
                     : null
                 }
-                isSelected={design.id === selectedId}
                 isPanMode={isPanMode}
-                viewportScale={viewport.scale}
                 onSelect={selectDesign}
                 onCommitGeometry={handleCommitGeometry}
                 registerNode={registerNode}
               />
             ))}
 
-            {selectedIsLowDpi && selectedDesign && (
-              <Label
-                x={cmToScreenPx(selectedDesign.xCm)}
-                y={
-                  cmToScreenPx(selectedDesign.yCm) - 26 / viewport.scale
-                }
-                scaleX={1 / viewport.scale}
-                scaleY={1 / viewport.scale}
-                listening={false}
-              >
-                <Tag
-                  fill="#dc2626"
-                  cornerRadius={4}
-                  shadowColor="#000000"
-                  shadowBlur={6}
-                  shadowOpacity={0.3}
-                />
-                <Text
-                  text={`⚠ ${selectedDesign.effectiveDpi} DPI`}
-                  fontSize={11}
-                  fontStyle="bold"
-                  fill="#ffffff"
-                  padding={5}
-                />
-              </Label>
-            )}
-
             <Transformer
               ref={transformerRef}
               keepRatio={selectedDesign?.keepAspectRatio ?? true}
               rotateEnabled
-              borderStroke={selectedIsLowDpi ? '#ef4444' : '#38bdf8'}
-              anchorStroke={selectedIsLowDpi ? '#ef4444' : '#38bdf8'}
+              borderStroke="#38bdf8"
+              anchorStroke="#38bdf8"
               anchorFill="#0f172a"
               anchorSize={8}
               anchorCornerRadius={2}

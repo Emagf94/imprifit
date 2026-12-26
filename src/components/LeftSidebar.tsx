@@ -31,7 +31,6 @@ import {
 import { autoTrim } from '../utils/autoTrim';
 import {
   calculateEffectiveDpi,
-  getDpiQualityLevel,
   PRINT_DPI,
   printPxToCm,
 } from '../utils/units';
@@ -68,10 +67,6 @@ function readImageDimensions(
 
 function roundTwo(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function roundOne(value: number): number {
-  return Math.round(value * 10) / 10;
 }
 
 function computeEffectiveDpi(
@@ -677,28 +672,6 @@ export function LeftSidebar() {
             {designGroups.map((group) => {
               const item = group.primary;
               const isChecked = activeCheckedIds.includes(group.groupId);
-              const maxW = roundOne(printPxToCm(item.naturalWidth, PRINT_DPI));
-              const maxH = roundOne(printPxToCm(item.naturalHeight, PRINT_DPI));
-              const quality = getDpiQualityLevel(item.effectiveDpi);
-
-              const qualityBadge =
-                quality === 'optimal'
-                  ? {
-                    dot: 'bg-emerald-500',
-                    text: 'text-emerald-700 dark:text-emerald-400',
-                    label: 'Nítido',
-                  }
-                  : quality === 'acceptable'
-                    ? {
-                      dot: 'bg-amber-500',
-                      text: 'text-amber-700 dark:text-amber-400',
-                      label: 'Aceptable',
-                    }
-                    : {
-                      dot: 'bg-red-500',
-                      text: 'text-red-600 dark:text-red-400',
-                      label: 'Baja res.',
-                    };
 
               return (
                 <li
@@ -752,17 +725,10 @@ export function LeftSidebar() {
                         </button>
                       </div>
 
-                      {/* Crisp max size indicator at 300 DPI */}
-                      <div
-                        className={`mt-0.5 flex items-center gap-1.5 text-[10px] font-medium ${qualityBadge.text}`}
-                      >
-                        <span
-                          className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${qualityBadge.dot}`}
-                        />
-                        <span className="truncate">
-                          {qualityBadge.label} · hasta {maxW} × {maxH} cm
-                        </span>
-                      </div>
+                      {/* Exact physical dimensions in cm */}
+                      <p className="mt-0.5 font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                        {item.widthCm} × {item.heightCm} cm
+                      </p>
                     </div>
                   </div>
 

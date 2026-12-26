@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import {
   useSheetStore,
+  type DesignFilters,
   type DesignItem,
   type SheetConfig,
 } from '../store/useSheetStore';
@@ -12,6 +13,7 @@ export interface StoredDesignMetadata {
   id: string;
   groupId?: string;
   orderTag?: string;
+  filters?: DesignFilters;
   name: string;
   assetId: string;
   originalAssetId?: string;
@@ -118,6 +120,7 @@ export async function saveProjectToIndexedDb(
         id: item.id,
         groupId: item.groupId,
         orderTag: item.orderTag,
+        filters: item.filters,
         name: item.name,
         assetId,
         originalAssetId,
@@ -184,6 +187,7 @@ export async function hydrateProjectFromIndexedDb(): Promise<boolean> {
       id: meta.id,
       groupId: meta.groupId ?? meta.id,
       orderTag: meta.orderTag,
+      filters: meta.filters,
       name: meta.name,
       assetId: meta.assetId,
       src,

@@ -12,13 +12,18 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sticker,
+  SunMedium,
   Trash2,
   Undo2,
   Unlock,
+  Wand2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useBgRemoval } from '../hooks/useBgRemoval';
-import { useSheetStore } from '../store/useSheetStore';
+import {
+  DEFAULT_DESIGN_FILTERS,
+  useSheetStore,
+} from '../store/useSheetStore';
 import {
   analyzeSemiTransparency,
   applyAlphaThreshold,
@@ -28,7 +33,8 @@ import {
   exportCutContourSvg,
   type AlphaCheckReport,
 } from '../utils/dtfPreflight';
-import { calculateEffectiveDpi, getDpiQualityLevel } from '../utils/units';
+import { upscaleImageLocal } from '../utils/localUpscaler';
+import { calculateEffectiveDpi } from '../utils/units';
 import { ImageCropModal } from './ImageCropModal';
 
 function roundTwo(value: number): number {
@@ -73,6 +79,8 @@ export function PropertiesPanel() {
   const [stickerBorderColor, setStickerBorderColor] = useState('#ffffff');
   const [preflightBusy, setPreflightBusy] = useState<string | null>(null);
   const [preflightNote, setPreflightNote] = useState<string | null>(null);
+  const [isUpscaling, setIsUpscaling] = useState(false);
+  const [upscaleProgress, setUpscaleProgress] = useState(0);
 
   const selectedDesign = useMemo(
     () => designs.find((item) => item.id === selectedId) ?? null,
@@ -216,29 +224,57 @@ export function PropertiesPanel() {
     }
   };
 
-  const dpiQuality = getDpiQualityLevel(selectedDesign.effectiveDpi);
+  const activeFilters = selectedDesign.filters ?? DEFAULT_DESIGN_FILTERS;
+  const hasCustomFilters =
+    activeFilters.brightness !== 100 ||
+    activeFilters.contrast !== 100 ||
+    activeFilters.saturation !== 100;
 
-  const dpiTrafficLight =
-    dpiQuality === 'optimal'
-      ? {
-          dotClass: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]',
-          badgeClass:
-            'border-emerald-500/30 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200',
-          label: 'Óptima (≥ 250 DPI)',
-        }
-      : dpiQuality === 'acceptable'
-        ? {
-            dotClass: 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]',
-            badgeClass:
-              'border-amber-500/30 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-            label: 'Aceptable (150–249 DPI)',
-          }
-        : {
-            dotClass: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]',
-            badgeClass:
-              'border-red-500/30 bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200',
-            label: 'Baja resolución (< 150 DPI)',
-          };
+  const handleUpscale2x = async () => {
+    setIsUpscaling(true);
+    setUpscaleProgress(0);
+    setPreflightNote(null);
+
+    try {
+      const result = await upscaleImageLocal(selectedDesign.src, (pct) => {
+        setUpscaleProgress(pct);
+      });
+      const originalSrc = selectedDesign.originalSrc ?? selectedDesign.src;
+
+      if (
+        selectedDesign.src !== originalSrc &&
+        selectedDesign.src.startsWith('blob:')
+      ) {
+        URL.revokeObjectURL(selectedDesign.src);
+      }
+
+      updateDesign(selectedDesign.id, {
+        src: result.url,
+        originalSrc,
+        naturalWidth: result.width,
+        naturalHeight: result.height,
+        effectiveDpi: computeEffectiveDpi(
+          result.width,
+          result.height,
+          selectedDesign.widthCm,
+          selectedDesign.heightCm,
+        ),
+      });
+
+      setPreflightNote(
+        `Imagen mejorada 2x con IA (${result.width} × ${result.height} px).`,
+      );
+    } catch (err) {
+      setPreflightNote(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo mejorar la nitidez con IA.',
+      );
+    } finally {
+      setIsUpscaling(false);
+      setUpscaleProgress(0);
+    }
+  };
 
   return (
     <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white text-zinc-900 transition-colors dark:border-zinc-800 dark:bg-zinc-900/95 dark:text-zinc-100">
@@ -265,31 +301,130 @@ export function PropertiesPanel() {
       </div>
 
       <div className="space-y-5 p-4">
-        {/* Resolution Traffic Light */}
+        {/* Local AI 2x Super-Resolution Upscaler */}
         <section className="space-y-2">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Calidad de impresión
-          </h3>
-          <div
-            className={`flex items-center justify-between rounded-xl border px-3 py-2.5 ${dpiTrafficLight.badgeClass}`}
+          <button
+            type="button"
+            disabled={isUpscaling || Boolean(selectedDesign.isProcessingBg)}
+            onClick={() => void handleUpscale2x()}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-fuchsia-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <div className="flex items-center gap-2.5">
-              <span
-                className={`h-2.5 w-2.5 shrink-0 rounded-full ${dpiTrafficLight.dotClass}`}
+            {isUpscaling ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Mejorando nitidez... {upscaleProgress}%</span>
+              </>
+            ) : (
+              <>
+                <Wand2 className="h-4 w-4" />
+                <span>Mejorar nitidez con IA (2x)</span>
+              </>
+            )}
+          </button>
+
+          {isUpscaling && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-sky-500 via-indigo-500 to-fuchsia-500 transition-all duration-200"
+                style={{ width: `${Math.max(4, upscaleProgress)}%` }}
               />
-              <div>
-                <p className="text-xs font-semibold leading-tight">
-                  {selectedDesign.effectiveDpi} DPI
-                </p>
-                <p className="mt-0.5 text-[10px] opacity-85">
-                  {dpiTrafficLight.label}
-                </p>
-              </div>
             </div>
-            <span className="font-mono text-[10px] opacity-75">
-              {selectedDesign.naturalWidth}×{selectedDesign.naturalHeight}px
-            </span>
+          )}
+        </section>
+
+        {/* Quick Color & Contrast Adjustments */}
+        <section className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
+              <SunMedium className="h-3.5 w-3.5 text-amber-500" />
+              <span>Color y Contraste</span>
+            </h3>
+            {hasCustomFilters && (
+              <button
+                type="button"
+                onClick={() =>
+                  updateDesign(selectedDesign.id, {
+                    filters: { ...DEFAULT_DESIGN_FILTERS },
+                  })
+                }
+                className="text-[10px] font-semibold text-sky-600 hover:underline dark:text-sky-400"
+              >
+                Restablecer
+              </button>
+            )}
           </div>
+
+          <label className="block space-y-1">
+            <div className="flex justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+              <span>Brillo</span>
+              <span className="font-mono font-semibold">
+                {activeFilters.brightness}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={50}
+              max={150}
+              value={activeFilters.brightness}
+              onChange={(e) =>
+                updateDesign(selectedDesign.id, {
+                  filters: {
+                    ...activeFilters,
+                    brightness: Number(e.target.value),
+                  },
+                })
+              }
+              className="w-full accent-sky-500"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <div className="flex justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+              <span>Contraste</span>
+              <span className="font-mono font-semibold">
+                {activeFilters.contrast}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={50}
+              max={150}
+              value={activeFilters.contrast}
+              onChange={(e) =>
+                updateDesign(selectedDesign.id, {
+                  filters: {
+                    ...activeFilters,
+                    contrast: Number(e.target.value),
+                  },
+                })
+              }
+              className="w-full accent-sky-500"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <div className="flex justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+              <span>Saturación</span>
+              <span className="font-mono font-semibold">
+                {activeFilters.saturation}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={200}
+              value={activeFilters.saturation}
+              onChange={(e) =>
+                updateDesign(selectedDesign.id, {
+                  filters: {
+                    ...activeFilters,
+                    saturation: Number(e.target.value),
+                  },
+                })
+              }
+              className="w-full accent-sky-500"
+            />
+          </label>
         </section>
 
         {/* Exact Dimensions (cm) + Aspect Ratio Lock */}
