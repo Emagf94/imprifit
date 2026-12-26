@@ -10,15 +10,6 @@ const crossOriginIsolationHeaders = {
   'Cross-Origin-Embedder-Policy': 'unsafe-none',
 };
 
-const aiModelsDevProxy = {
-  '/ai-models': {
-    target: 'https://staticimgly.com',
-    changeOrigin: true,
-    rewrite: (path: string) =>
-      path.replace(/^\/ai-models/, '/@imgly/background-removal-data/1.7.0/dist'),
-  },
-};
-
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -71,7 +62,6 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,woff2}'],
-        navigateFallbackDenylist: [/^\/ai-models\//],
         runtimeCaching: [
           {
             // Cache BiRefNet-lite & BiRefNet Full (.onnx, .json) from Hugging Face Hub & LFS CDNs
@@ -88,15 +78,6 @@ export default defineConfig({
                 statuses: [0, 200],
               },
             },
-          },
-          {
-            // Let resilientAiFetch.ts own verified CacheStorage, retries & fallback
-            urlPattern: /^\/ai-models\/.*/i,
-            handler: 'NetworkOnly',
-          },
-          {
-            urlPattern: /^https:\/\/(?:[^/]+\.)?staticimgly\.com\/.*/i,
-            handler: 'NetworkOnly',
           },
           {
             urlPattern: /\.(?:onnx|wasm)(?:\?.*)?$/i,
@@ -170,10 +151,8 @@ export default defineConfig({
   },
   server: {
     headers: crossOriginIsolationHeaders,
-    proxy: aiModelsDevProxy,
   },
   preview: {
     headers: crossOriginIsolationHeaders,
-    proxy: aiModelsDevProxy,
   },
 });

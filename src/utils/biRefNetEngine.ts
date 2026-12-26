@@ -226,8 +226,78 @@ export async function preloadBiRefNetModel(
 }
 
 /**
+ * Applies a single-channel uint8 alpha matte onto the original image at its
+ * full native resolution using smooth high-quality scaling in OffscreenCanvas
+ * (or HTMLCanvasElement fallback), preserving 100% of original RGB sharpness.
+ */
+async function compositeMaskAtNativeResolution(
+  imageBlob: Blob,
+  maskData: Uint8Array | Uint8ClampedArray,
+  maskWidth: number,
+  maskHeight: number,
+): Promise<Blob> {
+  const bitmap = await createImageBitmap(imageBlob);
+  try {
+    const nativeW = bitmap.width;
+    const nativeH = bitmap.height;
+
+    const createCanvas = (w: number, h: number) => {
+      if (typeof OffscreenCanvas !== 'undefined') {
+        const c = new OffscreenCanvas(w, h);
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        if (ctx) return { canvas: c, ctx, isOffscreen: true as const };
+      }
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        throw new Error('No se pudo crear el contexto 2D para aplicar la máscara.');
+      }
+      return { canvas: c, ctx, isOffscreen: false as const };
+    };
+
+    // 1. Paint raw 1024x1024 alpha mask into a small canvas
+    const smallMask = createCanvas(maskWidth, maskHeight);
+    const smallImgData = smallMask.ctx.createImageData(maskWidth, maskHeight);
+    const dst = smallImgData.data;
+    for (let i = 0, p = 0; i < maskData.length; i++, p += 4) {
+      dst[p] = 255;
+      dst[p + 1] = 255;
+      dst[p + 2] = 255;
+      dst[p + 3] = maskData[i];
+    }
+    smallMask.ctx.putImageData(smallImgData, 0, 0);
+
+    // 2. Draw original full-resolution image and clip with smoothly scaled alpha mask
+    const out = createCanvas(nativeW, nativeH);
+    out.ctx.imageSmoothingEnabled = true;
+    out.ctx.imageSmoothingQuality = 'high';
+    out.ctx.drawImage(bitmap, 0, 0, nativeW, nativeH);
+
+    out.ctx.globalCompositeOperation = 'destination-in';
+    out.ctx.imageSmoothingEnabled = true;
+    out.ctx.imageSmoothingQuality = 'high';
+    out.ctx.drawImage(smallMask.canvas, 0, 0, nativeW, nativeH);
+    out.ctx.globalCompositeOperation = 'source-over';
+
+    if (out.isOffscreen) {
+      return await out.canvas.convertToBlob({ type: 'image/png' });
+    }
+    return await new Promise<Blob>((resolve, reject) => {
+      out.canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('No se pudo exportar el PNG recortado.'));
+      }, 'image/png');
+    });
+  } finally {
+    bitmap.close();
+  }
+}
+
+/**
  * Executes BiRefNet background removal at full native image resolution,
- * composites the predicted alpha matte onto the original RGBA pixels,
+ * composites the predicted alpha matte smoothly via OffscreenCanvas,
  * and trims surrounding transparent padding via autoTrim.
  */
 export async function runBiRefNetCutout(
@@ -244,7 +314,7 @@ export async function runBiRefNetCutout(
 
   onProgress?.(20, 'processing');
 
-  // Read original image at full native resolution
+  // Read original image for BiRefNet preprocessor
   const image = await RawImage.fromBlob(imageBlob);
   const { pixel_values } = await processor(image);
 
@@ -256,7 +326,12 @@ export async function runBiRefNetCutout(
     {
       0?: {
         sigmoid: () => {
-          mul: (v: number) => { to: (dtype: 'uint8') => unknown };
+          mul: (v: number) => {
+            to: (dtype: 'uint8') => {
+              data: Uint8Array | Uint8ClampedArray;
+              dims: number[];
+            };
+          };
         };
       };
     }
@@ -271,17 +346,19 @@ export async function runBiRefNetCutout(
   }
 
   const maskTensor = outputTensor[0].sigmoid().mul(255).to('uint8');
-  const rawMask = RawImage.fromTensor(
-    maskTensor as Parameters<typeof RawImage.fromTensor>[0],
-  );
-  const fullResMask = await rawMask.resize(image.width, image.height);
+  const dims = maskTensor.dims;
+  const maskHeight = dims[dims.length - 2] ?? 1024;
+  const maskWidth = dims[dims.length - 1] ?? 1024;
 
   onProgress?.(88, 'processing');
 
-  // Apply predicted alpha matte onto the original native-resolution RGBA image
-  const rgbaImage = image.rgba();
-  rgbaImage.putAlpha(fullResMask);
-  const maskedBlob = await rgbaImage.toBlob('image/png');
+  // Smoothly upscale mask and composite onto original image at full native resolution
+  const maskedBlob = await compositeMaskAtNativeResolution(
+    imageBlob,
+    maskTensor.data,
+    maskWidth,
+    maskHeight,
+  );
 
   onProgress?.(94, 'processing');
 
