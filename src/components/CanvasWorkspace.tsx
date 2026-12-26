@@ -1,0 +1,725 @@
+import type Konva from 'konva';
+import { AlertTriangle, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Image as KonvaImage,
+  Label,
+  Layer,
+  Rect,
+  Stage,
+  Tag,
+  Text,
+  Transformer,
+} from 'react-konva';
+import { useSheetStore, type DesignItem } from '../store/useSheetStore';
+import {
+  calculateEffectiveDpi,
+  cmToScreenPx,
+  screenPxToCm,
+} from '../utils/units';
+
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 8;
+const ZOOM_STEP_FACTOR = 1.2;
+const WHEEL_ZOOM_FACTOR = 1.08;
+const FIT_PADDING_PX = 48;
+const LOW_DPI_THRESHOLD = 150;
+const MIN_DESIGN_PX = 5;
+
+interface ViewportState {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+interface ContainerSize {
+  width: number;
+  height: number;
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tagName = target.tagName;
+  return (
+    tagName === 'INPUT' ||
+    tagName === 'TEXTAREA' ||
+    tagName === 'SELECT' ||
+    target.isContentEditable
+  );
+}
+
+function roundToTwoDecimals(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function createCheckerboardPatternCanvas(tileSize = 16): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = tileSize * 2;
+  canvas.height = tileSize * 2;
+
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, 0, tileSize, tileSize);
+    ctx.fillRect(tileSize, tileSize, tileSize, tileSize);
+  }
+
+  return canvas;
+}
+
+function computeDesignEffectiveDpi(
+  naturalWidth: number,
+  naturalHeight: number,
+  widthCm: number,
+  heightCm: number,
+): number {
+  const dpiX = calculateEffectiveDpi(naturalWidth, widthCm);
+  const dpiY = calculateEffectiveDpi(naturalHeight, heightCm);
+  if (dpiX === 0) return dpiY;
+  if (dpiY === 0) return dpiX;
+  return Math.min(dpiX, dpiY);
+}
+
+interface DesignImageNodeProps {
+  design: DesignItem;
+  isSelected: boolean;
+  isPanMode: boolean;
+  viewportScale: number;
+  onSelect: (id: string) => void;
+  onCommitGeometry: (
+    id: string,
+    geometry: {
+      xCm: number;
+      yCm: number;
+      widthCm: number;
+      heightCm: number;
+      rotation: number;
+      effectiveDpi: number;
+    },
+  ) => void;
+  registerNode: (id: string, node: Konva.Image | null) => void;
+}
+
+function DesignImageNode({
+  design,
+  isSelected,
+  isPanMode,
+  viewportScale,
+  onSelect,
+  onCommitGeometry,
+  registerNode,
+}: DesignImageNodeProps) {
+  const [imageEl, setImageEl] = useState<HTMLImageElement | null>(null);
+  const imageRef = useRef<Konva.Image | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const img = new window.Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (active) setImageEl(img);
+    };
+    img.onerror = () => {
+      if (active) setImageEl(null);
+    };
+    img.src = design.src;
+
+    return () => {
+      active = false;
+    };
+  }, [design.src]);
+
+  useEffect(() => {
+    registerNode(design.id, imageRef.current);
+    return () => {
+      registerNode(design.id, null);
+    };
+  }, [design.id, registerNode, imageEl]);
+
+  const xPx = cmToScreenPx(design.xCm);
+  const yPx = cmToScreenPx(design.yCm);
+  const widthPx = cmToScreenPx(design.widthCm);
+  const heightPx = cmToScreenPx(design.heightCm);
+  const isLowDpi =
+    design.effectiveDpi > 0 && design.effectiveDpi < LOW_DPI_THRESHOLD;
+
+  const commitNode = (node: Konva.Image) => {
+    const scaleX = node.scaleX();
+    const scaleY = node.scaleY();
+
+    const nextWidthPx = Math.max(MIN_DESIGN_PX, node.width() * scaleX);
+    const nextHeightPx = Math.max(MIN_DESIGN_PX, node.height() * scaleY);
+
+    node.scaleX(1);
+    node.scaleY(1);
+    node.width(nextWidthPx);
+    node.height(nextHeightPx);
+
+    const xCm = roundToTwoDecimals(screenPxToCm(node.x()));
+    const yCm = roundToTwoDecimals(screenPxToCm(node.y()));
+    const widthCm = roundToTwoDecimals(screenPxToCm(nextWidthPx));
+    const heightCm = roundToTwoDecimals(screenPxToCm(nextHeightPx));
+    const rotation = Math.round(node.rotation() * 10) / 10;
+    const effectiveDpi = computeDesignEffectiveDpi(
+      design.naturalWidth,
+      design.naturalHeight,
+      widthCm,
+      heightCm,
+    );
+
+    onCommitGeometry(design.id, {
+      xCm,
+      yCm,
+      widthCm,
+      heightCm,
+      rotation,
+      effectiveDpi,
+    });
+  };
+
+  return (
+    <KonvaImage
+      ref={imageRef}
+      image={imageEl ?? undefined}
+      x={xPx}
+      y={yPx}
+      width={widthPx}
+      height={heightPx}
+      rotation={design.rotation}
+      opacity={design.isProcessingBg ? 0.55 : 1}
+      draggable={!isPanMode}
+      stroke={isLowDpi ? '#ef4444' : undefined}
+      strokeWidth={isLowDpi ? (isSelected ? 2.5 : 1.5) / viewportScale : 0}
+      onClick={(e) => {
+        if (isPanMode) return;
+        e.cancelBubble = true;
+        onSelect(design.id);
+      }}
+      onTap={(e) => {
+        if (isPanMode) return;
+        e.cancelBubble = true;
+        onSelect(design.id);
+      }}
+      onDragStart={(e) => {
+        if (isPanMode) {
+          e.target.stopDrag();
+          return;
+        }
+        onSelect(design.id);
+      }}
+      onDragEnd={(e) => {
+        commitNode(e.target as Konva.Image);
+      }}
+      onTransformEnd={(e) => {
+        commitNode(e.target as Konva.Image);
+      }}
+    />
+  );
+}
+
+export function CanvasWorkspace() {
+  const sheetConfig = useSheetStore((state) => state.sheetConfig);
+  const designs = useSheetStore((state) => state.designs);
+  const selectedId = useSheetStore((state) => state.selectedId);
+  const selectDesign = useSheetStore((state) => state.selectDesign);
+  const updateDesign = useSheetStore((state) => state.updateDesign);
+  const removeDesign = useSheetStore((state) => state.removeDesign);
+  const duplicateDesign = useSheetStore((state) => state.duplicateDesign);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<Konva.Stage | null>(null);
+  const transformerRef = useRef<Konva.Transformer | null>(null);
+  const nodeMapRef = useRef<Map<string, Konva.Image>>(new Map());
+
+  const [containerSize, setContainerSize] = useState<ContainerSize>({
+    width: 0,
+    height: 0,
+  });
+  const [viewport, setViewport] = useState<ViewportState>({
+    scale: 1,
+    x: 0,
+    y: 0,
+  });
+  const [isSpacePressed, setIsSpacePressed] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
+
+  const panStartRef = useRef<{ x: number; y: number } | null>(null);
+  const hasAutoFittedRef = useRef(false);
+
+  const sheetWidthPx = cmToScreenPx(sheetConfig.widthCm);
+  const sheetHeightPx = cmToScreenPx(sheetConfig.heightCm);
+  const marginPx = cmToScreenPx(sheetConfig.marginCm);
+
+  const checkerboardCanvas = useMemo(
+    () => createCheckerboardPatternCanvas(16),
+    [],
+  );
+
+  const selectedDesign = useMemo(
+    () => designs.find((item) => item.id === selectedId) ?? null,
+    [designs, selectedId],
+  );
+
+  const selectedIsLowDpi =
+    selectedDesign !== null &&
+    selectedDesign.effectiveDpi > 0 &&
+    selectedDesign.effectiveDpi < LOW_DPI_THRESHOLD;
+
+  const isPanMode = isSpacePressed || isPanning;
+
+  const fitToScreen = useCallback(() => {
+    if (
+      containerSize.width <= 0 ||
+      containerSize.height <= 0 ||
+      sheetWidthPx <= 0 ||
+      sheetHeightPx <= 0
+    ) {
+      return;
+    }
+
+    const availableWidth = Math.max(100, containerSize.width - FIT_PADDING_PX * 2);
+    const availableHeight = Math.max(
+      100,
+      containerSize.height - FIT_PADDING_PX * 2,
+    );
+
+    const nextScale = Math.min(
+      MAX_ZOOM,
+      Math.max(
+        MIN_ZOOM,
+        Math.min(availableWidth / sheetWidthPx, availableHeight / sheetHeightPx),
+      ),
+    );
+
+    const x = (containerSize.width - sheetWidthPx * nextScale) / 2;
+    const y = (containerSize.height - sheetHeightPx * nextScale) / 2;
+
+    setViewport({ scale: nextScale, x, y });
+  }, [containerSize.height, containerSize.width, sheetHeightPx, sheetWidthPx]);
+
+  // Measure workspace container dynamically.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      setContainerSize({
+        width: el.clientWidth,
+        height: el.clientHeight,
+      });
+    };
+
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+
+    return () => observer.disconnect();
+  }, []);
+
+  // Auto-fit once initial container dimensions are available.
+  useEffect(() => {
+    if (
+      !hasAutoFittedRef.current &&
+      containerSize.width > 0 &&
+      containerSize.height > 0
+    ) {
+      hasAutoFittedRef.current = true;
+      fitToScreen();
+    }
+  }, [containerSize.height, containerSize.width, fitToScreen]);
+
+  // Sync Konva Transformer with currently selected node.
+  useEffect(() => {
+    const transformer = transformerRef.current;
+    if (!transformer) return;
+
+    const selectedNode = selectedId
+      ? nodeMapRef.current.get(selectedId) ?? null
+      : null;
+
+    if (selectedNode) {
+      transformer.nodes([selectedNode]);
+    } else {
+      transformer.nodes([]);
+    }
+    transformer.getLayer()?.batchDraw();
+  }, [selectedId, designs]);
+
+  // Keyboard shortcuts: Space (pan), Delete/Backspace (remove), Ctrl/Cmd+D (duplicate).
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEditableElement(event.target)) return;
+
+      if (event.code === 'Space') {
+        event.preventDefault();
+        setIsSpacePressed(true);
+        return;
+      }
+
+      if (
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        selectedId !== null
+      ) {
+        event.preventDefault();
+        removeDesign(selectedId);
+        return;
+      }
+
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === 'd' &&
+        selectedId !== null
+      ) {
+        event.preventDefault();
+        duplicateDesign(selectedId);
+      }
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'Space') {
+        setIsSpacePressed(false);
+        setIsPanning(false);
+        panStartRef.current = null;
+      }
+    };
+
+    const handleWindowBlur = () => {
+      setIsSpacePressed(false);
+      setIsPanning(false);
+      panStartRef.current = null;
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [duplicateDesign, removeDesign, selectedId]);
+
+  const registerNode = useCallback((id: string, node: Konva.Image | null) => {
+    if (node) {
+      nodeMapRef.current.set(id, node);
+    } else {
+      nodeMapRef.current.delete(id);
+    }
+  }, []);
+
+  const handleCommitGeometry = useCallback(
+    (
+      id: string,
+      geometry: {
+        xCm: number;
+        yCm: number;
+        widthCm: number;
+        heightCm: number;
+        rotation: number;
+        effectiveDpi: number;
+      },
+    ) => {
+      updateDesign(id, geometry);
+    },
+    [updateDesign],
+  );
+
+  const zoomAtPoint = useCallback(
+    (nextScaleRaw: number, anchorX: number, anchorY: number) => {
+      setViewport((prev) => {
+        const nextScale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextScaleRaw));
+        const worldX = (anchorX - prev.x) / prev.scale;
+        const worldY = (anchorY - prev.y) / prev.scale;
+
+        return {
+          scale: nextScale,
+          x: anchorX - worldX * nextScale,
+          y: anchorY - worldY * nextScale,
+        };
+      });
+    },
+    [],
+  );
+
+  const handleWheel = useCallback(
+    (event: Konva.KonvaEventObject<WheelEvent>) => {
+      event.evt.preventDefault();
+      const stage = stageRef.current;
+      if (!stage) return;
+
+      const pointer = stage.getPointerPosition();
+      if (!pointer) return;
+
+      const direction = event.evt.deltaY > 0 ? -1 : 1;
+      const factor =
+        direction > 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR;
+
+      zoomAtPoint(viewport.scale * factor, pointer.x, pointer.y);
+    },
+    [viewport.scale, zoomAtPoint],
+  );
+
+  const handleZoomByStep = useCallback(
+    (direction: 'in' | 'out') => {
+      const centerX = containerSize.width / 2;
+      const centerY = containerSize.height / 2;
+      const factor =
+        direction === 'in' ? ZOOM_STEP_FACTOR : 1 / ZOOM_STEP_FACTOR;
+      zoomAtPoint(viewport.scale * factor, centerX, centerY);
+    },
+    [containerSize.height, containerSize.width, viewport.scale, zoomAtPoint],
+  );
+
+  const handleStageMouseDown = useCallback(
+    (event: Konva.KonvaEventObject<MouseEvent>) => {
+      const isMiddleClick = event.evt.button === 1;
+      const isSpaceLeftClick = isSpacePressed && event.evt.button === 0;
+
+      if (isMiddleClick || isSpaceLeftClick) {
+        event.evt.preventDefault();
+        setIsPanning(true);
+        panStartRef.current = {
+          x: event.evt.clientX,
+          y: event.evt.clientY,
+        };
+        return;
+      }
+
+      // Clicking empty stage or sheet background clears current selection.
+      const targetName = event.target.name();
+      if (event.target === event.target.getStage() || targetName === 'sheet-bg') {
+        selectDesign(null);
+      }
+    },
+    [isSpacePressed, selectDesign],
+  );
+
+  const handleStageMouseMove = useCallback(
+    (event: Konva.KonvaEventObject<MouseEvent>) => {
+      if (!isPanning || !panStartRef.current) return;
+
+      const dx = event.evt.clientX - panStartRef.current.x;
+      const dy = event.evt.clientY - panStartRef.current.y;
+
+      panStartRef.current = {
+        x: event.evt.clientX,
+        y: event.evt.clientY,
+      };
+
+      setViewport((prev) => ({
+        ...prev,
+        x: prev.x + dx,
+        y: prev.y + dy,
+      }));
+    },
+    [isPanning],
+  );
+
+  const handleStageMouseUp = useCallback(() => {
+    if (isPanning) {
+      setIsPanning(false);
+      panStartRef.current = null;
+    }
+  }, [isPanning]);
+
+  const isTransparentBg = sheetConfig.backgroundColor === 'transparent';
+
+  const cursorClass = isPanning
+    ? 'cursor-grabbing'
+    : isSpacePressed
+      ? 'cursor-grab'
+      : 'cursor-default';
+
+  return (
+    <div
+      ref={containerRef}
+      className={`relative h-full w-full overflow-hidden bg-slate-900 select-none ${cursorClass}`}
+      onMouseLeave={handleStageMouseUp}
+    >
+      {/* Low-DPI warning banner for the currently selected design */}
+      {selectedIsLowDpi && selectedDesign && (
+        <div
+          role="status"
+          className="pointer-events-none absolute top-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-500/40 bg-red-950/90 px-3.5 py-1.5 text-xs font-medium text-red-200 shadow-lg backdrop-blur"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-400" />
+          <span>
+            Baja resolución en <strong>{selectedDesign.name}</strong>:{' '}
+            {selectedDesign.effectiveDpi} DPI (mínimo recomendado:{' '}
+            {LOW_DPI_THRESHOLD} DPI)
+          </span>
+        </div>
+      )}
+
+      {containerSize.width > 0 && containerSize.height > 0 && (
+        <Stage
+          ref={stageRef}
+          width={containerSize.width}
+          height={containerSize.height}
+          scaleX={viewport.scale}
+          scaleY={viewport.scale}
+          x={viewport.x}
+          y={viewport.y}
+          onWheel={handleWheel}
+          onMouseDown={handleStageMouseDown}
+          onMouseMove={handleStageMouseMove}
+          onMouseUp={handleStageMouseUp}
+        >
+          {/* Sheet background layer */}
+          <Layer>
+            <Rect
+              name="sheet-bg"
+              x={0}
+              y={0}
+              width={sheetWidthPx}
+              height={sheetHeightPx}
+              fill={isTransparentBg ? undefined : sheetConfig.backgroundColor}
+              fillPatternImage={
+                isTransparentBg
+                  ? (checkerboardCanvas as unknown as HTMLImageElement)
+                  : undefined
+              }
+              fillPatternRepeat="repeat"
+              shadowColor="#000000"
+              shadowBlur={24 / viewport.scale}
+              shadowOpacity={0.35}
+              stroke="#475569"
+              strokeWidth={1 / viewport.scale}
+            />
+
+            {marginPx > 0 && (
+              <Rect
+                x={marginPx}
+                y={marginPx}
+                width={Math.max(0, sheetWidthPx - marginPx * 2)}
+                height={Math.max(0, sheetHeightPx - marginPx * 2)}
+                stroke="#38bdf8"
+                strokeOpacity={0.4}
+                strokeWidth={1 / viewport.scale}
+                dash={[6 / viewport.scale, 6 / viewport.scale]}
+                listening={false}
+              />
+            )}
+
+            <Text
+              x={0}
+              y={-22 / viewport.scale}
+              text={`Pliego: ${sheetConfig.widthCm} × ${sheetConfig.heightCm} cm (${sheetConfig.dpi} DPI)`}
+              fontSize={12 / viewport.scale}
+              fill="#94a3b8"
+              listening={false}
+            />
+          </Layer>
+
+          {/* Designs and Transformer layer */}
+          <Layer>
+            {designs.map((design) => (
+              <DesignImageNode
+                key={design.id}
+                design={design}
+                isSelected={design.id === selectedId}
+                isPanMode={isPanMode}
+                viewportScale={viewport.scale}
+                onSelect={selectDesign}
+                onCommitGeometry={handleCommitGeometry}
+                registerNode={registerNode}
+              />
+            ))}
+
+            {selectedIsLowDpi && selectedDesign && (
+              <Label
+                x={cmToScreenPx(selectedDesign.xCm)}
+                y={
+                  cmToScreenPx(selectedDesign.yCm) - 26 / viewport.scale
+                }
+                scaleX={1 / viewport.scale}
+                scaleY={1 / viewport.scale}
+                listening={false}
+              >
+                <Tag
+                  fill="#dc2626"
+                  cornerRadius={4}
+                  shadowColor="#000000"
+                  shadowBlur={6}
+                  shadowOpacity={0.3}
+                />
+                <Text
+                  text={`⚠ ${selectedDesign.effectiveDpi} DPI`}
+                  fontSize={11}
+                  fontStyle="bold"
+                  fill="#ffffff"
+                  padding={5}
+                />
+              </Label>
+            )}
+
+            <Transformer
+              ref={transformerRef}
+              keepRatio={selectedDesign?.keepAspectRatio ?? true}
+              rotateEnabled
+              borderStroke={selectedIsLowDpi ? '#ef4444' : '#38bdf8'}
+              anchorStroke={selectedIsLowDpi ? '#ef4444' : '#38bdf8'}
+              anchorFill="#0f172a"
+              anchorSize={8}
+              anchorCornerRadius={2}
+              boundBoxFunc={(oldBox, newBox) => {
+                if (
+                  Math.abs(newBox.width) < MIN_DESIGN_PX ||
+                  Math.abs(newBox.height) < MIN_DESIGN_PX
+                ) {
+                  return oldBox;
+                }
+                return newBox;
+              }}
+            />
+          </Layer>
+        </Stage>
+      )}
+
+      {/* Floating zoom & fit controls */}
+      <div className="absolute right-4 bottom-4 z-10 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-1.5 text-slate-200 shadow-xl backdrop-blur">
+        <button
+          type="button"
+          onClick={() => handleZoomByStep('out')}
+          title="Alejar"
+          aria-label="Alejar"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition hover:bg-slate-800 hover:text-white"
+        >
+          <ZoomOut className="h-4 w-4" />
+        </button>
+
+        <span className="min-w-[3.5rem] text-center font-mono text-xs text-slate-300">
+          {Math.round(viewport.scale * 100)}%
+        </span>
+
+        <button
+          type="button"
+          onClick={() => handleZoomByStep('in')}
+          title="Acercar"
+          aria-label="Acercar"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition hover:bg-slate-800 hover:text-white"
+        >
+          <ZoomIn className="h-4 w-4" />
+        </button>
+
+        <div className="mx-1 h-5 w-px bg-slate-700" />
+
+        <button
+          type="button"
+          onClick={fitToScreen}
+          title="Ajustar a pantalla"
+          aria-label="Ajustar a pantalla"
+          className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 hover:text-white"
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+          <span>Ajustar</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default CanvasWorkspace;

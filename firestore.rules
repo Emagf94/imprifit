@@ -1,0 +1,46 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && request.auth.token.email == 'emagf94@gmail.com';
+    }
+
+    // Users collection: each user can read/create their own profile;
+    // only Super Admin can change plans/roles arbitrarily or list all users.
+    match /users/{userId} {
+      allow read: if isSuperAdmin() || (isSignedIn() && request.auth.uid == userId);
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role
+      );
+      allow delete: if isSuperAdmin();
+    }
+
+    // Licenses collection:
+    // - Super Admin has full read/write control to generate and revoke keys.
+    // - Signed-in users can read a specific license key by ID and redeem it once.
+    match /licenses/{code} {
+      allow read: if isSuperAdmin() || isSignedIn();
+      allow create, delete: if isSuperAdmin();
+      allow update: if isSuperAdmin() || (
+        isSignedIn() &&
+        resource.data.active == true &&
+        resource.data.redeemedAt == null &&
+        (
+          resource.data.assignedToEmail == null ||
+          resource.data.assignedToEmail == '' ||
+          resource.data.assignedToEmail == request.auth.token.email
+        ) &&
+        request.resource.data.assignedToUid == request.auth.uid &&
+        request.resource.data.assignedToEmail == request.auth.token.email
+      );
+    }
+  }
+}

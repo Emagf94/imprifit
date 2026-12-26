@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@keyframes nanobanana-spin {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.06);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes nanobanana-scanline {
+  0% {
+    top: -12%;
+    opacity: 0.4;
+  }
+  15% {
+    opacity: 1;
+  }
+  50% {
+    top: 102%;
+    opacity: 1;
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    top: -12%;
+    opacity: 0.4;
+  }
+}
+
+@keyframes nanobanana-shimmer {
+  0% {
+    background-position: -200% 0%;
+  }
+  100% {
+    background-position: 200% 0%;
+  }
+}
+
+@keyframes nanobanana-float {
+  0%,
+  100% {
+    transform: translateY(0px) scale(0.95);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateY(-10px) scale(1.15);
+    opacity: 1;
+  }
+}
+
+.nanobanana-aurora {
+  background: conic-gradient(
+    from 0deg,
+    #38bdf8,
+    #818cf8,
+    #c084fc,
+    #f472b6,
+    #fbbf24,
+    #34d399,
+    #38bdf8
+  );
+  animation: nanobanana-spin 4.5s linear infinite;
+}
+
+.nanobanana-scanline {
+  animation: nanobanana-scanline 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95)
+    infinite;
+}
+
+.nanobanana-shimmer {
+  background: linear-gradient(
+    110deg,
+    rgba(56, 189, 248, 0.08) 20%,
+    rgba(192, 132, 252, 0.32) 45%,
+    rgba(251, 191, 36, 0.25) 55%,
+    rgba(52, 211, 153, 0.1) 80%
+  );
+  background-size: 250% 100%;
+  animation: nanobanana-shimmer 2.2s linear infinite;
+}
+
+.nanobanana-sparkle {
+  animation: nanobanana-float 2.6s ease-in-out infinite;
+}
