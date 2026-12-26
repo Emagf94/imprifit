@@ -469,11 +469,10 @@ export function LeftSidebar() {
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-4 text-center transition ${
-            isDraggingOver
-              ? 'border-sky-500 bg-sky-500/10 text-sky-700 dark:border-sky-400 dark:text-sky-200'
-              : 'border-zinc-300 bg-zinc-50 text-zinc-600 hover:border-zinc-400 hover:bg-zinc-100/80 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:bg-zinc-950'
-          }`}
+          className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-4 text-center transition ${isDraggingOver
+            ? 'border-sky-500 bg-sky-500/10 text-sky-700 dark:border-sky-400 dark:text-sky-200'
+            : 'border-zinc-300 bg-zinc-50 text-zinc-600 hover:border-zinc-400 hover:bg-zinc-100/80 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:bg-zinc-950'
+            }`}
         >
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-500/10 text-sky-600 dark:bg-zinc-800 dark:text-sky-400">
             <Upload className="h-4 w-4" />
@@ -517,14 +516,12 @@ export function LeftSidebar() {
             role="switch"
             aria-checked={autoRemoveBg}
             onClick={() => setAutoRemoveBg((prev) => !prev)}
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              autoRemoveBg ? 'bg-violet-500' : 'bg-zinc-300 dark:bg-zinc-700'
-            }`}
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${autoRemoveBg ? 'bg-violet-500' : 'bg-zinc-300 dark:bg-zinc-700'
+              }`}
           >
             <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                autoRemoveBg ? 'translate-x-4.5' : 'translate-x-1'
-              }`}
+              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${autoRemoveBg ? 'translate-x-4.5' : 'translate-x-1'
+                }`}
             />
           </button>
         </label>
@@ -687,31 +684,30 @@ export function LeftSidebar() {
               const qualityBadge =
                 quality === 'optimal'
                   ? {
-                      dot: 'bg-emerald-500',
-                      text: 'text-emerald-700 dark:text-emerald-400',
-                      label: 'Nítido',
-                    }
+                    dot: 'bg-emerald-500',
+                    text: 'text-emerald-700 dark:text-emerald-400',
+                    label: 'Nítido',
+                  }
                   : quality === 'acceptable'
                     ? {
-                        dot: 'bg-amber-500',
-                        text: 'text-amber-700 dark:text-amber-400',
-                        label: 'Aceptable',
-                      }
+                      dot: 'bg-amber-500',
+                      text: 'text-amber-700 dark:text-amber-400',
+                      label: 'Aceptable',
+                    }
                     : {
-                        dot: 'bg-red-500',
-                        text: 'text-red-600 dark:text-red-400',
-                        label: 'Baja res.',
-                      };
+                      dot: 'bg-red-500',
+                      text: 'text-red-600 dark:text-red-400',
+                      label: 'Baja res.',
+                    };
 
               return (
                 <li
                   key={group.groupId}
                   onClick={() => selectDesign(item.id)}
-                  className={`space-y-2 rounded-xl border p-2.5 transition ${
-                    group.isSelected
-                      ? 'border-sky-500/70 bg-sky-50/70 dark:bg-sky-500/10'
-                      : 'border-zinc-200 bg-zinc-50/80 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/50 dark:hover:border-zinc-700'
-                  }`}
+                  className={`space-y-2 rounded-xl border p-2.5 transition ${group.isSelected
+                    ? 'border-sky-500/70 bg-sky-50/70 dark:bg-sky-500/10'
+                    : 'border-zinc-200 bg-zinc-50/80 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/50 dark:hover:border-zinc-700'
+                    }`}
                 >
                   {/* Top row: checkbox + thumb + name + delete */}
                   <div className="flex items-start gap-2">

@@ -1,19 +1,33 @@
 import {
+  Contrast,
   CopyPlus,
   Crop,
+  Download,
+  Eye,
   Loader2,
   Lock,
   RotateCcw,
   RotateCw,
+  ShieldAlert,
   SlidersHorizontal,
   Sparkles,
+  Sticker,
   Trash2,
   Undo2,
   Unlock,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useBgRemoval } from '../hooks/useBgRemoval';
 import { useSheetStore } from '../store/useSheetStore';
+import {
+  analyzeSemiTransparency,
+  applyAlphaThreshold,
+  applyKnockoutBlack,
+  applyStickerOutline,
+  createSemiTransparencyPreviewUrl,
+  exportCutContourSvg,
+  type AlphaCheckReport,
+} from '../utils/dtfPreflight';
 import { calculateEffectiveDpi, getDpiQualityLevel } from '../utils/units';
 import { ImageCropModal } from './ImageCropModal';
 
@@ -38,6 +52,10 @@ export function PropertiesPanel() {
   const sheetConfig = useSheetStore((state) => state.sheetConfig);
   const designs = useSheetStore((state) => state.designs);
   const selectedId = useSheetStore((state) => state.selectedId);
+  const alphaCheckPreview = useSheetStore((state) => state.alphaCheckPreview);
+  const setAlphaCheckPreview = useSheetStore(
+    (state) => state.setAlphaCheckPreview,
+  );
   const updateDesign = useSheetStore((state) => state.updateDesign);
   const addDesign = useSheetStore((state) => state.addDesign);
   const removeDesign = useSheetStore((state) => state.removeDesign);
@@ -46,10 +64,46 @@ export function PropertiesPanel() {
   const [copyCount, setCopyCount] = useState(5);
   const [isCropOpen, setIsCropOpen] = useState(false);
 
+  // Pre-flight DTF & Stickers states
+  const [alphaReport, setAlphaReport] = useState<AlphaCheckReport | null>(null);
+  const [alphaThreshold, setAlphaThreshold] = useState(128);
+  const [knockoutSensitivity, setKnockoutSensitivity] = useState(45);
+  const [applyHalftone, setApplyHalftone] = useState(true);
+  const [stickerBorderMm, setStickerBorderMm] = useState(3);
+  const [stickerBorderColor, setStickerBorderColor] = useState('#ffffff');
+  const [preflightBusy, setPreflightBusy] = useState<string | null>(null);
+  const [preflightNote, setPreflightNote] = useState<string | null>(null);
+
   const selectedDesign = useMemo(
     () => designs.find((item) => item.id === selectedId) ?? null,
     [designs, selectedId],
   );
+
+  // Clear alpha check preview whenever selection changes to another design
+  useEffect(() => {
+    if (
+      alphaCheckPreview &&
+      alphaCheckPreview.designId !== selectedDesign?.id
+    ) {
+      setAlphaCheckPreview(null);
+    }
+  }, [alphaCheckPreview, selectedDesign?.id, setAlphaCheckPreview]);
+
+  // Analyze semi-transparent pixels whenever selected design image changes
+  useEffect(() => {
+    if (!selectedDesign?.src) return;
+    let active = true;
+    void analyzeSemiTransparency(selectedDesign.src)
+      .then((report) => {
+        if (active) setAlphaReport(report);
+      })
+      .catch(() => {
+        if (active) setAlphaReport(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedDesign?.id, selectedDesign?.src]);
 
   if (!selectedDesign) {
     return (
@@ -453,10 +507,343 @@ export function PropertiesPanel() {
             )}
 
           {selectedDesign.bgRemoved && (
-            <p className="text-center text-[10px] text-emerald-400">
+            <p className="text-center text-[10px] text-emerald-600 dark:text-emerald-400">
               Fondo recortado y bordes transparentes ajustados.
             </p>
           )}
+        </section>
+
+        {/* Pre-flight Técnico DTF & Stickers */}
+        <section className="space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Pre-flight DTF & Stickers
+            </h3>
+            {preflightBusy && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-500" />
+            )}
+          </div>
+
+          {preflightNote && (
+            <p className="rounded-lg border border-sky-500/30 bg-sky-50 px-2.5 py-1.5 text-[10px] font-medium text-sky-700 dark:bg-sky-950/40 dark:text-sky-200">
+              {preflightNote}
+            </p>
+          )}
+
+          {/* 1. Alpha Check (Semi-transparency detector & cleaner) */}
+          <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
+            <div className="flex items-center justify-between gap-1">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
+                <ShieldAlert className="h-3.5 w-3.5 text-[#ff0055]" />
+                Semitransparencias
+              </span>
+              {alphaReport && (
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                    alphaReport.hasIssue
+                      ? 'bg-[#ff0055]/15 text-[#ff0055]'
+                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  {alphaReport.hasIssue
+                    ? `${alphaReport.semiTransparentCount.toLocaleString()} px`
+                    : 'Limpio ✓'}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={preflightBusy !== null}
+              onClick={async () => {
+                if (alphaCheckPreview?.designId === selectedDesign.id) {
+                  setAlphaCheckPreview(null);
+                  return;
+                }
+                setPreflightBusy('alpha-preview');
+                setPreflightNote(null);
+                try {
+                  const url = await createSemiTransparencyPreviewUrl(
+                    selectedDesign.src,
+                  );
+                  setAlphaCheckPreview({ designId: selectedDesign.id, url });
+                } finally {
+                  setPreflightBusy(null);
+                }
+              }}
+              className={`flex w-full items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-semibold transition ${
+                alphaCheckPreview?.designId === selectedDesign.id
+                  ? 'border-[#ff0055] bg-[#ff0055]/15 text-[#ff0055]'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>
+                {alphaCheckPreview?.designId === selectedDesign.id
+                  ? 'Ocultar mapa rojo (#ff0055)'
+                  : 'Revisar semitransparencias'}
+              </span>
+            </button>
+
+            <label className="block space-y-1">
+              <div className="flex justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span>Umbral Alfa (Alpha Threshold)</span>
+                <span className="font-mono font-semibold">{alphaThreshold}</span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={245}
+                value={alphaThreshold}
+                onChange={(e) => setAlphaThreshold(Number(e.target.value))}
+                className="w-full accent-[#ff0055]"
+              />
+            </label>
+
+            <button
+              type="button"
+              disabled={preflightBusy !== null}
+              onClick={async () => {
+                setPreflightBusy('alpha-clean');
+                setPreflightNote(null);
+                try {
+                  const res = await applyAlphaThreshold(
+                    selectedDesign.src,
+                    alphaThreshold,
+                  );
+                  const nextSrc = URL.createObjectURL(res.blob);
+                  const originalSrc =
+                    selectedDesign.originalSrc ?? selectedDesign.src;
+                  const scaleW =
+                    res.width / Math.max(1, selectedDesign.naturalWidth);
+                  const scaleH =
+                    res.height / Math.max(1, selectedDesign.naturalHeight);
+                  const widthCm = roundTwo(
+                    Math.max(0.5, selectedDesign.widthCm * scaleW),
+                  );
+                  const heightCm = roundTwo(
+                    Math.max(0.5, selectedDesign.heightCm * scaleH),
+                  );
+                  setAlphaCheckPreview(null);
+                  updateDesign(selectedDesign.id, {
+                    src: nextSrc,
+                    originalSrc,
+                    naturalWidth: res.width,
+                    naturalHeight: res.height,
+                    widthCm,
+                    heightCm,
+                    effectiveDpi: computeEffectiveDpi(
+                      res.width,
+                      res.height,
+                      widthCm,
+                      heightCm,
+                    ),
+                  });
+                  setPreflightNote('Bordes semitransparentes limpiados (0 / 255).');
+                } finally {
+                  setPreflightBusy(null);
+                }
+              }}
+              className="w-full rounded-lg bg-[#ff0055] py-1.5 text-[11px] font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+            >
+              Limpiar bordes (Alpha Threshold)
+            </button>
+          </div>
+
+          {/* 2. Knockout Black + Halftone */}
+          <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
+              <Contrast className="h-3.5 w-3.5 text-sky-500" />
+              <span>Knockout Black (Prendas oscuras)</span>
+            </div>
+
+            <label className="block space-y-1">
+              <div className="flex justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span>Sensibilidad al negro</span>
+                <span className="font-mono font-semibold">
+                  {knockoutSensitivity}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={120}
+                value={knockoutSensitivity}
+                onChange={(e) => setKnockoutSensitivity(Number(e.target.value))}
+                className="w-full accent-sky-500"
+              />
+            </label>
+
+            <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-zinc-700 dark:text-zinc-300">
+              <span>Aplicar Halftone (trama de puntos)</span>
+              <input
+                type="checkbox"
+                checked={applyHalftone}
+                onChange={(e) => setApplyHalftone(e.target.checked)}
+                className="h-3.5 w-3.5 accent-sky-500"
+              />
+            </label>
+
+            <button
+              type="button"
+              disabled={preflightBusy !== null}
+              onClick={async () => {
+                setPreflightBusy('knockout');
+                setPreflightNote(null);
+                try {
+                  const res = await applyKnockoutBlack(
+                    selectedDesign.src,
+                    knockoutSensitivity,
+                    applyHalftone,
+                  );
+                  const nextSrc = URL.createObjectURL(res.blob);
+                  const originalSrc =
+                    selectedDesign.originalSrc ?? selectedDesign.src;
+                  const scaleW =
+                    res.width / Math.max(1, selectedDesign.naturalWidth);
+                  const scaleH =
+                    res.height / Math.max(1, selectedDesign.naturalHeight);
+                  const widthCm = roundTwo(
+                    Math.max(0.5, selectedDesign.widthCm * scaleW),
+                  );
+                  const heightCm = roundTwo(
+                    Math.max(0.5, selectedDesign.heightCm * scaleH),
+                  );
+                  setAlphaCheckPreview(null);
+                  updateDesign(selectedDesign.id, {
+                    src: nextSrc,
+                    originalSrc,
+                    naturalWidth: res.width,
+                    naturalHeight: res.height,
+                    widthCm,
+                    heightCm,
+                    effectiveDpi: computeEffectiveDpi(
+                      res.width,
+                      res.height,
+                      widthCm,
+                      heightCm,
+                    ),
+                  });
+                  setPreflightNote(
+                    applyHalftone
+                      ? 'Negro eliminado con trama Halftone respirable.'
+                      : 'Color negro convertido a transparencia real.',
+                  );
+                } finally {
+                  setPreflightBusy(null);
+                }
+              }}
+              className="w-full rounded-lg bg-zinc-900 py-1.5 text-[11px] font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500"
+            >
+              Aplicar Knockout Black
+            </button>
+          </div>
+
+          {/* 3. Sticker Die-Cut Border + SVG Cut Contour */}
+          <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
+            <div className="flex items-center justify-between gap-1">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
+                <Sticker className="h-3.5 w-3.5 text-emerald-500" />
+                Borde de Sticker (Die-Cut)
+              </span>
+              <input
+                type="color"
+                aria-label="Color del borde de sticker"
+                value={stickerBorderColor}
+                onChange={(e) => setStickerBorderColor(e.target.value)}
+                className="h-5 w-7 cursor-pointer rounded border border-zinc-300 bg-transparent dark:border-zinc-700"
+              />
+            </div>
+
+            <label className="block space-y-1">
+              <div className="flex justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span>Grosor de borde</span>
+                <span className="font-mono font-semibold">
+                  {stickerBorderMm} mm
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={10}
+                step={0.5}
+                value={stickerBorderMm}
+                onChange={(e) => setStickerBorderMm(Number(e.target.value))}
+                className="w-full accent-emerald-500"
+              />
+            </label>
+
+            <button
+              type="button"
+              disabled={preflightBusy !== null || stickerBorderMm <= 0}
+              onClick={async () => {
+                setPreflightBusy('sticker-border');
+                setPreflightNote(null);
+                try {
+                  const res = await applyStickerOutline(
+                    selectedDesign.src,
+                    selectedDesign.widthCm,
+                    selectedDesign.heightCm,
+                    stickerBorderMm,
+                    stickerBorderColor,
+                  );
+                  const nextSrc = URL.createObjectURL(res.blob);
+                  const originalSrc =
+                    selectedDesign.originalSrc ?? selectedDesign.src;
+                  const widthCm = res.newWidthCm ?? selectedDesign.widthCm;
+                  const heightCm = res.newHeightCm ?? selectedDesign.heightCm;
+                  setAlphaCheckPreview(null);
+                  updateDesign(selectedDesign.id, {
+                    src: nextSrc,
+                    originalSrc,
+                    naturalWidth: res.width,
+                    naturalHeight: res.height,
+                    widthCm,
+                    heightCm,
+                    effectiveDpi: computeEffectiveDpi(
+                      res.width,
+                      res.height,
+                      widthCm,
+                      heightCm,
+                    ),
+                  });
+                  setPreflightNote(
+                    `Contorno de sticker (${stickerBorderMm} mm) aplicado.`,
+                  );
+                } finally {
+                  setPreflightBusy(null);
+                }
+              }}
+              className="w-full rounded-lg bg-emerald-600 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+            >
+              Aplicar borde ({stickerBorderMm} mm)
+            </button>
+
+            <button
+              type="button"
+              disabled={preflightBusy !== null}
+              onClick={async () => {
+                setPreflightBusy('cut-svg');
+                setPreflightNote(null);
+                try {
+                  await exportCutContourSvg(
+                    selectedDesign.src,
+                    selectedDesign.widthCm,
+                    selectedDesign.heightCm,
+                    stickerBorderMm,
+                    selectedDesign.name,
+                  );
+                  setPreflightNote('Trazado vectorial de corte (.SVG) descargado.');
+                } finally {
+                  setPreflightBusy(null);
+                }
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white py-1.5 text-[11px] font-semibold text-zinc-800 transition hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Descargar trazado de corte (.SVG)</span>
+            </button>
+          </div>
         </section>
       </div>
 

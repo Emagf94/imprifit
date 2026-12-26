@@ -100,6 +100,7 @@ function computeDesignEffectiveDpi(
 
 interface DesignImageNodeProps {
   design: DesignItem;
+  previewOverrideSrc?: string | null;
   isSelected: boolean;
   isPanMode: boolean;
   viewportScale: number;
@@ -120,6 +121,7 @@ interface DesignImageNodeProps {
 
 function DesignImageNode({
   design,
+  previewOverrideSrc,
   isSelected,
   isPanMode,
   viewportScale,
@@ -129,6 +131,7 @@ function DesignImageNode({
 }: DesignImageNodeProps) {
   const [imageEl, setImageEl] = useState<HTMLImageElement | null>(null);
   const imageRef = useRef<Konva.Image | null>(null);
+  const effectiveSrc = previewOverrideSrc || design.src;
 
   useEffect(() => {
     let active = true;
@@ -140,12 +143,12 @@ function DesignImageNode({
     img.onerror = () => {
       if (active) setImageEl(null);
     };
-    img.src = design.src;
+    img.src = effectiveSrc;
 
     return () => {
       active = false;
     };
-  }, [design.src]);
+  }, [effectiveSrc]);
 
   useEffect(() => {
     registerNode(design.id, imageRef.current);
@@ -245,6 +248,7 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
   const selectedId = useSheetStore((state) => state.selectedId);
   const providers = useSheetStore((state) => state.providers);
   const selectedProviderId = useSheetStore((state) => state.selectedProviderId);
+  const alphaCheckPreview = useSheetStore((state) => state.alphaCheckPreview);
   const selectDesign = useSheetStore((state) => state.selectDesign);
   const updateDesign = useSheetStore((state) => state.updateDesign);
   const updateSheetConfig = useSheetStore((state) => state.updateSheetConfig);
@@ -794,6 +798,11 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
               <DesignImageNode
                 key={design.id}
                 design={design}
+                previewOverrideSrc={
+                  alphaCheckPreview?.designId === design.id
+                    ? alphaCheckPreview.url
+                    : null
+                }
                 isSelected={design.id === selectedId}
                 isPanMode={isPanMode}
                 viewportScale={viewport.scale}

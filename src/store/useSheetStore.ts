@@ -73,14 +73,21 @@ export type NewDesignInput = Omit<DesignItem, 'id' | 'effectiveDpi'> & {
   effectiveDpi?: number;
 };
 
+export interface AlphaCheckPreview {
+  designId: string;
+  url: string;
+}
+
 export interface SheetState {
   sheetConfig: SheetConfig;
   designs: DesignItem[];
   selectedId: string | null;
   providers: PrintProvider[];
   selectedProviderId: string;
+  alphaCheckPreview: AlphaCheckPreview | null;
 
   updateSheetConfig: (updates: Partial<SheetConfig>) => void;
+  setAlphaCheckPreview: (preview: AlphaCheckPreview | null) => void;
   selectProvider: (id: string) => void;
   addProvider: (input: Omit<PrintProvider, 'id'>) => PrintProvider;
   updateProvider: (
@@ -218,6 +225,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
   selectedId: null,
   providers: INITIAL_PROVIDERS,
   selectedProviderId: INITIAL_PROVIDERS[0]?.id ?? DEFAULT_PROVIDERS[0].id,
+  alphaCheckPreview: null,
 
   updateSheetConfig: (updates) =>
     set((state) => ({
@@ -226,6 +234,18 @@ export const useSheetStore = create<SheetState>((set, get) => ({
         ...updates,
       },
     })),
+
+  setAlphaCheckPreview: (preview) =>
+    set((state) => {
+      if (
+        state.alphaCheckPreview &&
+        state.alphaCheckPreview.url !== preview?.url &&
+        state.alphaCheckPreview.url.startsWith('blob:')
+      ) {
+        URL.revokeObjectURL(state.alphaCheckPreview.url);
+      }
+      return { alphaCheckPreview: preview };
+    }),
 
   selectProvider: (id) =>
     set((state) => {
