@@ -70,100 +70,73 @@ export function AIImageLoader({
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
 
-    const cols = 54;
-    const rows = 36;
+    const spacing = 10;
     const startTime = performance.now();
 
     const renderFrame = (now: number) => {
-      const elapsed = prefersReducedMotion ? 1.8 : (now - startTime) * 0.001;
+      const elapsed = prefersReducedMotion ? 1.6 : (now - startTime) * 0.001;
 
-      // Deep velvety obsidian base matching reference
+      // Deep velvety obsidian base
       ctx.fillStyle = '#0d0e11';
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle warm/cool ambient glow under the wave
-      const ambient = ctx.createRadialGradient(
-        width * 0.72,
-        height * 0.85,
-        width * 0.05,
-        width * 0.65,
-        height * 0.8,
-        width * 0.85,
-      );
-      ambient.addColorStop(0, 'rgba(0, 174, 239, 0.09)');
-      ambient.addColorStop(0.45, 'rgba(236, 0, 140, 0.06)');
-      ambient.addColorStop(1, 'rgba(13, 14, 17, 0)');
-      ctx.fillStyle = ambient;
-      ctx.fillRect(0, 0, width, height);
+      const cols = Math.ceil(width / spacing) + 1;
+      const rows = Math.ceil(height / spacing) + 1;
+      const offsetX = (width - (cols - 1) * spacing) / 2;
+      const offsetY = (height - (rows - 1) * spacing) / 2;
 
-      const focal = Math.min(width, height) * 0.92;
-      const horizonY = height * 0.56;
-      const waveSpanX = width * 1.48;
-      const waveDepth = 420;
+      // Flat 2D orthographic halftone dot grid with flowing organic chromatic waves
+      for (let row = 0; row < rows; row++) {
+        const y = offsetY + row * spacing;
+        const ny = y / height; // 0..1 top-to-bottom
 
-      for (let rz = rows - 1; rz >= 0; rz--) {
-        const nz = rz / (rows - 1); // 0 = front, 1 = far back
-        const z = 75 + nz * waveDepth;
-        const scale = focal / (focal + z);
+        for (let col = 0; col < cols; col++) {
+          const x = offsetX + col * spacing;
+          const nx = x / width; // 0..1 left-to-right
 
-        // Smooth depth fade: far back & very front soften out into the dark void
-        const depthAlpha = Math.sin(Math.pow(1 - nz, 0.85) * Math.PI);
+          // Smooth organic flowing wave field across the flat 2D plane
+          const waveField =
+            Math.sin(nx * 4.2 + ny * 2.8 - elapsed * 1.6) * 0.45 +
+            Math.cos(nx * 2.6 - ny * 4.4 + elapsed * 1.25) * 0.35 +
+            Math.sin((nx - ny) * 5.0 + elapsed * 1.9) * 0.2;
 
-        for (let cx = 0; cx < cols; cx++) {
-          const nx = cx / (cols - 1); // 0..1 left-to-right
+          // Normalize wave intensity to [0..1] and bias toward sweeping luminous bands
+          const intensity = Math.max(0, Math.min(1, (waveField + 1) * 0.5));
+          const glow = Math.pow(intensity, 1.85);
 
-          // Organic 3D rolling wave surface sweeping diagonally from bottom-left to right
-          const wx = (nx - 0.45) * waveSpanX;
-          const wave1 = Math.sin(nx * 5.2 - elapsed * 1.55 + nz * 2.6) * 32;
-          const wave2 = Math.cos(nz * 4.4 + elapsed * 1.15 - nx * 2.4) * 26;
-          const wave3 = Math.sin((nx * 3.1 + nz * 3.4) - elapsed * 1.9) * 16;
-          const diagonalSlope = (0.55 - nx) * 55 + (nz - 0.35) * 40;
-          const y3d = wave1 + wave2 + wave3 + diagonalSlope + 68;
+          // Soft radial falloff near the outer corners so edges melt cleanly
+          const dx = nx - 0.5;
+          const dy = ny - 0.5;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const edgeMask = Math.max(0.08, 1 - Math.pow(dist * 1.35, 2.2));
 
-          const screenX = width * 0.52 + wx * scale;
-          const screenY = horizonY + y3d * scale;
+          const dotAlpha = Math.min(0.92, (0.08 + glow * 0.85) * edgeMask);
+          if (dotAlpha < 0.05) continue;
 
-          if (
-            screenX < -10 ||
-            screenX > width + 10 ||
-            screenY < -10 ||
-            screenY > height + 10
-          ) {
-            continue;
-          }
-
-          // Height-based luminance: crests glow brighter than troughs
-          const crest = Math.max(0, Math.min(1, 0.55 - (wave1 + wave2) / 95));
-          const dotAlpha = Math.min(
-            0.95,
-            depthAlpha * (0.28 + crest * 0.72),
-          );
-          if (dotAlpha < 0.04) continue;
-
-          // Chromatic CMYK halftone triad pattern (like the reference RGB/CMYK subpixel dots)
-          const paletteIndex = (cx + rz * 2) % DOT_PALETTE.length;
+          // Chromatic CMYK halftone triad pattern across the flat grid
+          const paletteIndex = (col + row * 2) % DOT_PALETTE.length;
           const [r, g, b] = DOT_PALETTE[paletteIndex];
 
-          const radius = Math.max(0.85, (1.15 + crest * 1.35) * scale * 1.45);
+          const radius = 0.9 + glow * 1.9;
 
           ctx.beginPath();
-          ctx.arc(screenX, screenY, radius, 0, Math.PI * 2);
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${dotAlpha.toFixed(3)})`;
           ctx.fill();
         }
       }
 
-      // Deep cinematic edge vignette so borders melt into dark obsidian
+      // Soft dark vignette around the outer edges
       const vignette = ctx.createRadialGradient(
-        width * 0.55,
-        height * 0.62,
-        Math.min(width, height) * 0.18,
         width * 0.5,
         height * 0.5,
-        Math.max(width, height) * 0.78,
+        Math.min(width, height) * 0.22,
+        width * 0.5,
+        height * 0.5,
+        Math.max(width, height) * 0.75,
       );
       vignette.addColorStop(0, 'rgba(13, 14, 17, 0)');
-      vignette.addColorStop(0.68, 'rgba(13, 14, 17, 0.32)');
+      vignette.addColorStop(0.7, 'rgba(13, 14, 17, 0.28)');
       vignette.addColorStop(1, 'rgba(8, 9, 12, 0.92)');
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, width, height);
