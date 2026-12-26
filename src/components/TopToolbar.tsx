@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   Loader2,
   Moon,
+  Redo2,
   Ruler,
   Save,
   Scissors,
@@ -15,6 +16,7 @@ import {
   Sparkles,
   Sun,
   Tag,
+  Undo2,
   User,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -129,6 +131,10 @@ export function TopToolbar({
   const sheetConfig = useSheetStore((state) => state.sheetConfig);
   const designs = useSheetStore((state) => state.designs);
   const updateSheetConfig = useSheetStore((state) => state.updateSheetConfig);
+  const canUndo = useSheetStore((state) => state.past.length > 0);
+  const canRedo = useSheetStore((state) => state.future.length > 0);
+  const undo = useSheetStore((state) => state.undo);
+  const redo = useSheetStore((state) => state.redo);
   const user = useAuthStore((state) => state.user);
 
   const { isDark, toggleTheme } = useTheme();
@@ -481,6 +487,34 @@ export function TopToolbar({
 
       {/* Right actions */}
       <div className="flex flex-wrap items-center gap-2">
+        {/* Global Undo / Redo */}
+        <div
+          className="flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-800 dark:bg-zinc-950"
+          role="group"
+          aria-label="Deshacer y rehacer"
+        >
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            title="Deshacer (Ctrl+Z)"
+            aria-label="Deshacer"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-700 transition hover:bg-zinc-200/70 disabled:cursor-not-allowed disabled:opacity-35 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={redo}
+            disabled={!canRedo}
+            title="Rehacer (Ctrl+Y o Ctrl+Shift+Z)"
+            aria-label="Rehacer"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-700 transition hover:bg-zinc-200/70 disabled:cursor-not-allowed disabled:opacity-35 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
         {/* Utilization indicator */}
         <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-zinc-950">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Uso</div>

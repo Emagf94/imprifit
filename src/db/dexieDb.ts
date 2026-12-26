@@ -214,8 +214,9 @@ export async function hydrateProjectFromIndexedDb(): Promise<boolean> {
   }
 
   const store = useSheetStore.getState();
-  store.updateSheetConfig(record.sheetConfig);
-  store.setDesigns(restoredDesigns);
+  store.updateSheetConfig(record.sheetConfig, false);
+  store.setDesigns(restoredDesigns, false);
+  store.clearHistory();
 
   return true;
 }

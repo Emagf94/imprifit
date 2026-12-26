@@ -110,6 +110,47 @@ export interface AlphaCheckPreview {
   url: string;
 }
 
+export interface SheetHistorySnapshot {
+  sheetConfig: SheetConfig;
+  designs: DesignItem[];
+}
+
+const MAX_HISTORY_ENTRIES = 40;
+const HISTORY_COALESCE_MS = 450;
+
+let lastHistoryActionKey: string | null = null;
+let lastHistoryTimestamp = 0;
+
+function withHistoryPush(
+  state: SheetState,
+  actionKey?: string,
+): { past: SheetHistorySnapshot[]; future: SheetHistorySnapshot[] } {
+  const now = Date.now();
+  if (
+    actionKey &&
+    lastHistoryActionKey === actionKey &&
+    now - lastHistoryTimestamp < HISTORY_COALESCE_MS &&
+    state.past.length > 0
+  ) {
+    lastHistoryTimestamp = now;
+    return { past: state.past, future: [] };
+  }
+
+  lastHistoryActionKey = actionKey ?? null;
+  lastHistoryTimestamp = now;
+
+  const snapshot: SheetHistorySnapshot = {
+    sheetConfig: state.sheetConfig,
+    designs: state.designs,
+  };
+  const nextPast =
+    state.past.length >= MAX_HISTORY_ENTRIES
+      ? [...state.past.slice(state.past.length - MAX_HISTORY_ENTRIES + 1), snapshot]
+      : [...state.past, snapshot];
+
+  return { past: nextPast, future: [] };
+}
+
 export interface SheetState {
   sheetConfig: SheetConfig;
   designs: DesignItem[];
@@ -119,8 +160,13 @@ export interface SheetState {
   selectedProviderId: string;
   alphaCheckPreview: AlphaCheckPreview | null;
   brushRefineDesignId: string | null;
+  past: SheetHistorySnapshot[];
+  future: SheetHistorySnapshot[];
 
-  updateSheetConfig: (updates: Partial<SheetConfig>) => void;
+  updateSheetConfig: (
+    updates: Partial<SheetConfig>,
+    recordHistory?: boolean,
+  ) => void;
   setActiveSheetIndex: (index: number) => void;
   setAlphaCheckPreview: (preview: AlphaCheckPreview | null) => void;
   setBrushRefineDesignId: (id: string | null) => void;
@@ -143,8 +189,11 @@ export interface SheetState {
   removeGroups: (groupIds: string[]) => void;
   duplicateDesign: (id: string) => DesignItem | null;
   selectDesign: (id: string | null) => void;
-  setDesigns: (designs: DesignItem[]) => void;
+  setDesigns: (designs: DesignItem[], recordHistory?: boolean) => void;
   clearDesigns: () => void;
+  undo: () => void;
+  redo: () => void;
+  clearHistory: () => void;
 }
 
 const PROVIDERS_STORAGE_KEY = 'imprifit-providers-cop-v2';
@@ -266,9 +315,12 @@ export const useSheetStore = create<SheetState>((set, get) => ({
   selectedProviderId: INITIAL_PROVIDERS[0]?.id ?? DEFAULT_PROVIDERS[0].id,
   alphaCheckPreview: null,
   brushRefineDesignId: null,
+  past: [],
+  future: [],
 
-  updateSheetConfig: (updates) =>
+  updateSheetConfig: (updates, recordHistory = true) =>
     set((state) => ({
+      ...(recordHistory ? withHistoryPush(state, 'sheetConfig') : {}),
       sheetConfig: {
         ...state.sheetConfig,
         ...updates,
@@ -370,6 +422,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
     };
 
     set((state) => ({
+      ...withHistoryPush(state),
       designs: [...state.designs, newItem],
       selectedId: newItem.id,
     }));
@@ -378,14 +431,21 @@ export const useSheetStore = create<SheetState>((set, get) => ({
   },
 
   updateDesign: (id, updates) =>
-    set((state) => ({
-      designs: state.designs.map((item) =>
-        item.id === id ? { ...item, ...updates } : item,
-      ),
-    })),
+    set((state) => {
+      const updateKeys = Object.keys(updates);
+      const onlyProcessingFlag =
+        updateKeys.length === 1 && updateKeys[0] === 'isProcessingBg';
+      return {
+        ...(onlyProcessingFlag ? {} : withHistoryPush(state, `design:${id}`)),
+        designs: state.designs.map((item) =>
+          item.id === id ? { ...item, ...updates } : item,
+        ),
+      };
+    }),
 
   updateGroup: (groupId, updates) =>
     set((state) => ({
+      ...withHistoryPush(state, `group:${groupId}`),
       designs: state.designs.map((item) =>
         getDesignGroupId(item) === groupId ? { ...item, ...updates } : item,
       ),
@@ -404,13 +464,14 @@ export const useSheetStore = create<SheetState>((set, get) => ({
         groupItems.slice(safeCount).map((item) => item.id),
       );
       const nextDesigns = designs.filter((item) => !toRemove.has(item.id));
-      set({
+      set((state) => ({
+        ...withHistoryPush(state, `copies:${groupId}`),
         designs: nextDesigns,
         selectedId:
           selectedId && toRemove.has(selectedId)
             ? (groupItems[0]?.id ?? null)
             : selectedId,
-      });
+      }));
       return;
     }
 
@@ -434,7 +495,10 @@ export const useSheetStore = create<SheetState>((set, get) => ({
       added.push(createCopyOf(template, groupId, cursorX, cursorY));
     }
 
-    set({ designs: [...designs, ...added] });
+    set((state) => ({
+      ...withHistoryPush(state, `copies:${groupId}`),
+      designs: [...designs, ...added],
+    }));
   },
 
   fillGapWithGroup: (groupId) => {
@@ -490,7 +554,10 @@ export const useSheetStore = create<SheetState>((set, get) => ({
     }
 
     if (bestCount > 0 && bestDesigns) {
-      set({ designs: bestDesigns });
+      set((state) => ({
+        ...withHistoryPush(state),
+        designs: bestDesigns,
+      }));
     }
 
     return bestCount;
@@ -498,6 +565,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
 
   removeDesign: (id) =>
     set((state) => ({
+      ...withHistoryPush(state),
       designs: state.designs.filter((item) => item.id !== id),
       selectedId: state.selectedId === id ? null : state.selectedId,
     })),
@@ -510,6 +578,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
       );
       const stillSelected = nextDesigns.some((d) => d.id === state.selectedId);
       return {
+        ...withHistoryPush(state),
         designs: nextDesigns,
         selectedId: stillSelected ? state.selectedId : null,
       };
@@ -533,6 +602,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
     );
 
     set((state) => ({
+      ...withHistoryPush(state),
       designs: [...state.designs, copy],
       selectedId: copy.id,
     }));
@@ -542,13 +612,66 @@ export const useSheetStore = create<SheetState>((set, get) => ({
 
   selectDesign: (id) => set({ selectedId: id }),
 
-  setDesigns: (designs) =>
+  setDesigns: (designs, recordHistory = true) =>
     set((state) => ({
+      ...(recordHistory ? withHistoryPush(state) : {}),
       designs,
       selectedId: designs.some((d) => d.id === state.selectedId)
         ? state.selectedId
         : null,
     })),
 
-  clearDesigns: () => set({ designs: [], selectedId: null }),
+  clearDesigns: () =>
+    set((state) => ({
+      ...withHistoryPush(state),
+      designs: [],
+      selectedId: null,
+    })),
+
+  undo: () =>
+    set((state) => {
+      if (state.past.length === 0) return state;
+      const previous = state.past[state.past.length - 1];
+      const nextPast = state.past.slice(0, -1);
+      const currentSnapshot: SheetHistorySnapshot = {
+        sheetConfig: state.sheetConfig,
+        designs: state.designs,
+      };
+      lastHistoryActionKey = null;
+      return {
+        sheetConfig: previous.sheetConfig,
+        designs: previous.designs,
+        selectedId: previous.designs.some((d) => d.id === state.selectedId)
+          ? state.selectedId
+          : null,
+        past: nextPast,
+        future: [currentSnapshot, ...state.future].slice(0, MAX_HISTORY_ENTRIES),
+      };
+    }),
+
+  redo: () =>
+    set((state) => {
+      if (state.future.length === 0) return state;
+      const [next, ...restFuture] = state.future;
+      const currentSnapshot: SheetHistorySnapshot = {
+        sheetConfig: state.sheetConfig,
+        designs: state.designs,
+      };
+      lastHistoryActionKey = null;
+      return {
+        sheetConfig: next.sheetConfig,
+        designs: next.designs,
+        selectedId: next.designs.some((d) => d.id === state.selectedId)
+          ? state.selectedId
+          : null,
+        past: [...state.past, currentSnapshot].slice(-MAX_HISTORY_ENTRIES),
+        future: restFuture,
+      };
+    }),
+
+  clearHistory: () => {
+    lastHistoryActionKey = null;
+    lastHistoryTimestamp = 0;
+    set({ past: [], future: [] });
+  },
 }));

@@ -89,6 +89,42 @@ export function App() {
     return unsubscribe;
   }, [initAuthListener]);
 
+  // Global Undo (Ctrl+Z / Cmd+Z) & Redo (Ctrl+Y / Ctrl+Shift+Z) shortcuts.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (brushRefineDesignId) return; // MaskBrushModal handles its own local Undo/Redo
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) return;
+
+      const key = event.key.toLowerCase();
+      if (key === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) {
+          useSheetStore.getState().redo();
+        } else {
+          useSheetStore.getState().undo();
+        }
+      } else if (key === 'y') {
+        event.preventDefault();
+        useSheetStore.getState().redo();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [brushRefineDesignId]);
+
   // Request persistent storage & hydrate persisted offline project from IndexedDB.
   useEffect(() => {
     void requestPersistentStorage();
