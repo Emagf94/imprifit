@@ -53,16 +53,16 @@ export function PropertiesPanel() {
 
   if (!selectedDesign) {
     return (
-      <aside className="flex w-72 shrink-0 flex-col border-l border-slate-800 bg-slate-900/95 p-5 text-slate-400">
+      <aside className="flex w-72 shrink-0 flex-col border-l border-zinc-200 bg-white p-5 text-zinc-500 transition-colors dark:border-zinc-800 dark:bg-zinc-900/95 dark:text-zinc-400">
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800/80 text-slate-500">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-100 text-zinc-400 dark:bg-zinc-800/80 dark:text-zinc-500">
             <SlidersHorizontal className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-xs font-semibold text-slate-200">
+            <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-200">
               Sin selección
             </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+            <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
               Selecciona un diseño en el lienzo o en la lista lateral para
               ajustar sus medidas, rotación, copias o recorte IA.
             </p>
@@ -167,31 +167,34 @@ export function PropertiesPanel() {
   const dpiTrafficLight =
     dpiQuality === 'optimal'
       ? {
-          dotClass: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]',
-          badgeClass: 'border-emerald-500/30 bg-emerald-950/40 text-emerald-200',
+          dotClass: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]',
+          badgeClass:
+            'border-emerald-500/30 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200',
           label: 'Óptima (≥ 250 DPI)',
         }
       : dpiQuality === 'acceptable'
         ? {
-            dotClass: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]',
-            badgeClass: 'border-amber-500/30 bg-amber-950/40 text-amber-200',
+            dotClass: 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]',
+            badgeClass:
+              'border-amber-500/30 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
             label: 'Aceptable (150–249 DPI)',
           }
         : {
-            dotClass: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.7)]',
-            badgeClass: 'border-red-500/30 bg-red-950/40 text-red-200',
+            dotClass: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]',
+            badgeClass:
+              'border-red-500/30 bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200',
             label: 'Baja resolución (< 150 DPI)',
           };
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-slate-800 bg-slate-900/95 text-slate-100">
+    <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white text-zinc-900 transition-colors dark:border-zinc-800 dark:bg-zinc-900/95 dark:text-zinc-100">
       {/* Selected Design Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
+      <div className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Propiedades
           </p>
-          <h2 className="truncate text-xs font-semibold text-white">
+          <h2 className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
             {selectedDesign.name}
           </h2>
         </div>
@@ -201,7 +204,7 @@ export function PropertiesPanel() {
           onClick={() => removeDesign(selectedDesign.id)}
           title="Eliminar diseño"
           aria-label="Eliminar diseño seleccionado"
-          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-500/15 hover:text-red-400"
+          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-red-500/15 hover:text-red-500 dark:hover:text-red-400"
         >
           <Trash2 className="h-4 w-4" />
         </button>
@@ -272,7 +275,9 @@ export function PropertiesPanel() {
 
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
-              <span className="text-[11px] text-slate-400">Ancho (cm)</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Ancho (cm)
+              </span>
               <input
                 type="number"
                 min={0.5}
@@ -280,12 +285,14 @@ export function PropertiesPanel() {
                 step={0.1}
                 value={selectedDesign.widthCm}
                 onChange={(e) => handleWidthChange(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none transition focus:border-sky-500"
+                className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none transition focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
             </label>
 
             <label className="space-y-1">
-              <span className="text-[11px] text-slate-400">Alto (cm)</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Alto (cm)
+              </span>
               <input
                 type="number"
                 min={0.5}
@@ -293,7 +300,7 @@ export function PropertiesPanel() {
                 step={0.1}
                 value={selectedDesign.heightCm}
                 onChange={(e) => handleHeightChange(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none transition focus:border-sky-500"
+                className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none transition focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
             </label>
           </div>
@@ -302,10 +309,10 @@ export function PropertiesPanel() {
         {/* Quick 90° Rotation */}
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Rotación rápida
             </h3>
-            <span className="font-mono text-[11px] text-slate-400">
+            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
               {selectedDesign.rotation}°
             </span>
           </div>
@@ -314,7 +321,7 @@ export function PropertiesPanel() {
             <button
               type="button"
               onClick={() => handleRotateBy(-90)}
-              className="flex items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/70 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+              className="flex items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 text-xs font-medium text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700/80 dark:bg-zinc-950/70 dark:text-zinc-200 dark:hover:border-zinc-600 dark:hover:bg-zinc-800"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>-90°</span>
@@ -323,7 +330,7 @@ export function PropertiesPanel() {
             <button
               type="button"
               onClick={() => handleRotateBy(90)}
-              className="flex items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/70 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+              className="flex items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 text-xs font-medium text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700/80 dark:bg-zinc-950/70 dark:text-zinc-200 dark:hover:border-zinc-600 dark:hover:bg-zinc-800"
             >
               <RotateCw className="h-3.5 w-3.5" />
               <span>+90°</span>
@@ -332,7 +339,7 @@ export function PropertiesPanel() {
             <button
               type="button"
               onClick={() => updateDesign(selectedDesign.id, { rotation: 0 })}
-              className="rounded-lg border border-slate-700/80 bg-slate-950/70 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-800"
+              className="rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 text-xs font-medium text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700/80 dark:bg-zinc-950/70 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:bg-zinc-800"
             >
               0°
             </button>
@@ -341,7 +348,7 @@ export function PropertiesPanel() {
 
         {/* Bulk Duplicate */}
         <section className="space-y-2">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Duplicar en cantidad
           </h3>
           <div className="flex items-center gap-2">
@@ -357,12 +364,12 @@ export function PropertiesPanel() {
                   setCopyCount(Math.max(1, Math.min(100, Math.floor(value))));
                 }
               }}
-              className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-center font-mono text-xs text-slate-100 outline-none focus:border-sky-500"
+              className="w-16 rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-center font-mono text-xs text-zinc-900 outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             />
             <button
               type="button"
               onClick={handleBulkDuplicate}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:bg-slate-700"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-800 transition hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
             >
               <CopyPlus className="h-3.5 w-3.5" />
               <span>
@@ -373,15 +380,15 @@ export function PropertiesPanel() {
         </section>
 
         {/* Image Crop & AI Background Removal */}
-        <section className="space-y-2 border-t border-slate-800 pt-4">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <section className="space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Edición de imagen
           </h3>
 
           <button
             type="button"
             onClick={() => setIsCropOpen(true)}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-sky-500/35 bg-sky-500/15 px-3 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-200"
           >
             <Crop className="h-4 w-4" />
             <span>Recortar imagen</span>

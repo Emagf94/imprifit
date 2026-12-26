@@ -128,13 +128,13 @@ export function AuthGateModal({
       aria-label="Cuenta y planes ImpriFit"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
     >
-      <div className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-6 text-slate-100 shadow-2xl">
+      <div className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
         {allowClose && onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="absolute top-4 right-4 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            className="absolute top-4 right-4 rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -152,19 +152,19 @@ export function AuthGateModal({
                   className="animate-logo-float relative h-24 w-24 object-contain"
                 />
               </div>
-              <h2 className="text-xl font-bold text-white">
+              <h2 className="text-xl font-bold text-zinc-900 dark:text-white">
                 {authTab === 'login'
                   ? 'Ingresa a ImpriFit'
                   : 'Crea tu cuenta en ImpriFit'}
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Inicia sesión con tu cuenta de Firebase para validar tu licencia
                 y sincronizar tu plan.
               </p>
             </div>
 
             {/* Login / Register switch */}
-            <div className="grid grid-cols-2 rounded-lg border border-slate-800 bg-slate-950 p-1 text-xs">
+            <div className="grid grid-cols-2 rounded-lg border border-zinc-200 bg-zinc-100 p-1 text-xs dark:border-zinc-800 dark:bg-zinc-950">
               <button
                 type="button"
                 onClick={() => {
@@ -173,8 +173,8 @@ export function AuthGateModal({
                 }}
                 className={`rounded-md py-1.5 font-medium transition ${
                   authTab === 'login'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-white'
+                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
                 Iniciar sesión
@@ -187,8 +187,8 @@ export function AuthGateModal({
                 }}
                 className={`rounded-md py-1.5 font-medium transition ${
                   authTab === 'register'
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-white'
+                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
                 Crear cuenta

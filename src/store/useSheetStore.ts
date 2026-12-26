@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 import { calculateEffectiveDpi, PRINT_DPI } from '../utils/units';
 
+export type PrintModality = 'dtf' | 'sublimation';
+
 export interface SheetConfig {
+  /** Print production modality ('dtf' continuous roll vs 'sublimation' sheets/roll). */
+  modality: PrintModality;
   /** Sheet width in centimeters (e.g., 58 cm standard DTF roll). */
   widthCm: number;
   /** Sheet height / length in centimeters. */
@@ -14,6 +18,8 @@ export interface SheetConfig {
   spacingCm: number;
   /** Canvas preview background color ('transparent' or hex color). */
   backgroundColor: string;
+  /** Flip exported 300 DPI PNG horizontally (enabled by default in sublimation). */
+  mirrorExport: boolean;
 }
 
 export interface DesignItem {
@@ -70,12 +76,14 @@ export interface SheetState {
 }
 
 const DEFAULT_SHEET_CONFIG: SheetConfig = {
+  modality: 'dtf',
   widthCm: 58,
   heightCm: 100,
   dpi: PRINT_DPI,
   marginCm: 0.5,
   spacingCm: 0.5,
   backgroundColor: 'transparent',
+  mirrorExport: false,
 };
 
 function generateDesignId(): string {

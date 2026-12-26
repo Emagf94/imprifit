@@ -446,18 +446,18 @@ export function ImageCropModal({ design, onClose }: ImageCropModalProps) {
       aria-label="Recortar imagen"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white text-zinc-900 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5 dark:border-zinc-800">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/15 text-sky-400">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
               <Crop className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
                 Recortar imagen
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {design.name} · {design.naturalWidth} × {design.naturalHeight} px
               </p>
             </div>
@@ -468,15 +468,15 @@ export function ImageCropModal({ design, onClose }: ImageCropModalProps) {
             onClick={onClose}
             disabled={isApplying}
             aria-label="Cerrar recorte"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Aspect ratio & quick actions bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/40 px-5 py-2.5">
-          <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-5 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/40">
+          <div className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-zinc-800 dark:bg-zinc-950">
             {ASPECT_PRESETS.map((preset) => (
               <button
                 key={preset.id}
@@ -484,8 +484,8 @@ export function ImageCropModal({ design, onClose }: ImageCropModalProps) {
                 onClick={() => applyAspectPreset(preset.id)}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
                   aspectPreset === preset.id
-                    ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-500/40'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-sky-500/15 text-sky-700 ring-1 ring-sky-500/40 dark:bg-sky-500/20 dark:text-sky-200'
+                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
                 {preset.label}
@@ -498,7 +498,7 @@ export function ImageCropModal({ design, onClose }: ImageCropModalProps) {
               type="button"
               disabled={isAutoTrimming || isApplying}
               onClick={() => void handleAutoTrimPreview()}
-              className="flex items-center gap-1.5 rounded-lg border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-[11px] font-medium text-violet-200 transition hover:bg-violet-500/20 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-[11px] font-medium text-violet-700 transition hover:bg-violet-500/20 disabled:opacity-50 dark:text-violet-200"
             >
               {isAutoTrimming ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -514,7 +514,7 @@ export function ImageCropModal({ design, onClose }: ImageCropModalProps) {
                 setAspectPreset('free');
                 setCrop(FULL_RECT);
               }}
-              className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-700"
+              className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               <RotateCcw className="h-3 w-3" />
               <span>Restablecer</span>
@@ -638,11 +638,14 @@ export function ImageCropModal({ design, onClose }: ImageCropModalProps) {
         )}
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-900 px-5 py-3.5">
-          <div className="font-mono text-[11px] text-slate-400">
-            Resultado: <span className="text-slate-100">{cropPx.width} × {cropPx.height} px</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 bg-white px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+            Resultado:{' '}
+            <span className="text-zinc-900 dark:text-zinc-100">
+              {cropPx.width} × {cropPx.height} px
+            </span>
             <span className="mx-1.5">·</span>
-            <span className="text-sky-300">
+            <span className="text-sky-600 dark:text-sky-300">
               {previewCm.widthCm} × {previewCm.heightCm} cm
             </span>
           </div>
@@ -652,7 +655,7 @@ export function ImageCropModal({ design, onClose }: ImageCropModalProps) {
               type="button"
               onClick={onClose}
               disabled={isApplying}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
+              className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               Cancelar
             </button>

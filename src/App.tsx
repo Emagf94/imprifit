@@ -206,7 +206,7 @@ export function App() {
   }
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-zinc-50 text-zinc-900 transition-colors dark:bg-zinc-950 dark:text-zinc-100">
       <TopToolbar
         onNestingComplete={handleNestingComplete}
         onNestingError={handleNestingError}
@@ -221,10 +221,10 @@ export function App() {
           role="status"
           className={`flex items-center justify-between gap-3 border-b px-4 py-2 text-xs ${
             alert.type === 'warning'
-              ? 'border-amber-500/30 bg-amber-950/60 text-amber-200'
+              ? 'border-amber-500/30 bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
               : alert.type === 'error'
-                ? 'border-red-500/30 bg-red-950/60 text-red-200'
-                : 'border-emerald-500/30 bg-emerald-950/60 text-emerald-200'
+                ? 'border-red-500/30 bg-red-50 text-red-800 dark:bg-red-950/60 dark:text-red-200'
+                : 'border-emerald-500/30 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -266,28 +266,28 @@ export function App() {
           role="dialog"
           aria-modal="true"
           aria-label="Generando PNG 300 DPI"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/75 backdrop-blur-sm"
         >
-          <div className="w-80 space-y-3 rounded-2xl border border-slate-700 bg-slate-900 p-5 text-center shadow-2xl">
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
+          <div className="w-80 space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 text-center shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               <Loader2 className="h-5 w-5 animate-spin" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
                 Generando PNG a 300 DPI...
               </h2>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 Renderizando diseños en máxima resolución local.
               </p>
             </div>
             <div className="space-y-1">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                 <div
-                  className="h-full rounded-full bg-emerald-400 transition-all duration-200"
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-200 dark:bg-emerald-400"
                   style={{ width: `${exportProgress}%` }}
                 />
               </div>
-              <p className="font-mono text-[11px] text-emerald-300">
+              <p className="font-mono text-[11px] text-emerald-600 dark:text-emerald-300">
                 {exportProgress}%
               </p>
             </div>

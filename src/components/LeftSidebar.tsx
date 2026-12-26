@@ -171,14 +171,14 @@ export function LeftSidebar() {
       : 'Procesando recorte y auto-trim...';
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-900/95 text-slate-100">
+    <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-200 bg-white text-zinc-900 transition-colors dark:border-zinc-800 dark:bg-zinc-900/95 dark:text-zinc-100">
       {/* Upload Section */}
-      <div className="space-y-3 border-b border-slate-800 p-4">
+      <div className="space-y-3 border-b border-zinc-200 p-4 dark:border-zinc-800">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Imágenes
           </h2>
-          <span className="rounded-full bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+          <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[11px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
             {designs.length}
           </span>
         </div>
@@ -213,28 +213,28 @@ export function LeftSidebar() {
           onDrop={handleDrop}
           className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition ${
             isDraggingOver
-              ? 'border-sky-400 bg-sky-500/10 text-sky-200'
-              : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-600 hover:bg-slate-950'
+              ? 'border-sky-500 bg-sky-500/10 text-sky-700 dark:border-sky-400 dark:text-sky-200'
+              : 'border-zinc-300 bg-zinc-50 text-zinc-600 hover:border-zinc-400 hover:bg-zinc-100/80 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:bg-zinc-950'
           }`}
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-800/90 text-sky-400">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-500/10 text-sky-600 dark:bg-zinc-800/90 dark:text-sky-400">
             <Upload className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-xs font-semibold text-slate-100">
+            <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
               Arrastra tus diseños aquí
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
               o haz clic · PNG, JPG, WEBP
             </p>
           </div>
         </div>
 
         {/* Auto-remove background switch */}
-        <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2.5">
+        <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/70">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-400" />
-            <span className="text-xs font-medium text-slate-200">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-500 dark:text-violet-400" />
+            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
               Quitar fondo automáticamente al subir
             </span>
           </div>
@@ -244,7 +244,7 @@ export function LeftSidebar() {
             aria-checked={autoRemoveBg}
             onClick={() => setAutoRemoveBg((prev) => !prev)}
             className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              autoRemoveBg ? 'bg-violet-500' : 'bg-slate-700'
+              autoRemoveBg ? 'bg-violet-500' : 'bg-zinc-300 dark:bg-zinc-700'
             }`}
           >
             <span
@@ -322,34 +322,36 @@ export function LeftSidebar() {
                   className={`group flex cursor-pointer items-center gap-2.5 rounded-lg border p-2 transition ${
                     isSelected
                       ? 'border-sky-500/60 bg-sky-500/10'
-                      : 'border-slate-800/80 bg-slate-950/40 hover:border-slate-700 hover:bg-slate-800/40'
+                      : 'border-zinc-200 bg-zinc-50 hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800/80 dark:bg-zinc-950/40 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/40'
                   }`}
                 >
-                  <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-md border border-slate-700/80 bg-slate-800">
+                  <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-md border border-zinc-200 bg-white dark:border-zinc-700/80 dark:bg-zinc-800">
                     <img
                       src={item.src}
                       alt={item.name}
                       className="h-full w-full object-contain"
                     />
                     {item.isProcessingBg && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70">
+                      <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/70">
                         <Loader2 className="h-4 w-4 animate-spin text-violet-400" />
                       </div>
                     )}
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium text-slate-100">
+                    <p className="truncate text-xs font-medium text-zinc-900 dark:text-zinc-100">
                       {item.name}
                     </p>
-                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-slate-400">
+                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
                       <span>
                         {item.widthCm}×{item.heightCm} cm
                       </span>
                       <span>·</span>
                       <span
                         className={
-                          isLowDpi ? 'font-semibold text-red-400' : 'text-slate-400'
+                          isLowDpi
+                            ? 'font-semibold text-red-500 dark:text-red-400'
+                            : 'text-zinc-500 dark:text-zinc-400'
                         }
                       >
                         {item.effectiveDpi} DPI

@@ -1,19 +1,23 @@
 import {
   Crown,
   Download,
+  FlipHorizontal2,
   LayoutGrid,
   Loader2,
+  Moon,
   Ruler,
   Scissors,
   Shield,
   Sparkles,
+  Sun,
   User,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useAutoNesting } from '../hooks/useAutoNesting';
+import { useTheme } from '../hooks/useTheme';
 import { isSuperAdminEmail } from '../lib/firebase';
 import { useAuthStore } from '../store/useAuthStore';
-import { useSheetStore } from '../store/useSheetStore';
+import { useSheetStore, type PrintModality } from '../store/useSheetStore';
 import {
   calculateSheetUtilization,
   calculateUsedHeightCm,
@@ -22,16 +26,25 @@ import {
 } from '../utils/nesting';
 
 interface SheetPreset {
-  id: 'dtf' | 'a3' | 'a4' | 'custom';
+  id: string;
   label: string;
   widthCm?: number;
   heightCm?: number;
 }
 
-const SHEET_PRESETS: SheetPreset[] = [
-  { id: 'dtf', label: 'DTF 58 × 100 cm', widthCm: 58, heightCm: 100 },
-  { id: 'a3', label: 'A3 29.7 × 42 cm', widthCm: 29.7, heightCm: 42 },
-  { id: 'a4', label: 'A4 21 × 29.7 cm', widthCm: 21, heightCm: 29.7 },
+const DTF_PRESETS: SheetPreset[] = [
+  { id: 'dtf-58x50', label: 'DTF 58 × 50 cm (Medio metro)', widthCm: 58, heightCm: 50 },
+  { id: 'dtf-58x100', label: 'DTF 58 × 100 cm (1 metro)', widthCm: 58, heightCm: 100 },
+  { id: 'dtf-58x200', label: 'DTF 58 × 200 cm (2 metros)', widthCm: 58, heightCm: 200 },
+  { id: 'custom', label: 'Personalizado' },
+];
+
+const SUBLIMATION_PRESETS: SheetPreset[] = [
+  { id: 'sub-a4', label: 'Hoja A4 (21 × 29.7 cm)', widthCm: 21, heightCm: 29.7 },
+  { id: 'sub-a3', label: 'Hoja A3 (29.7 × 42 cm)', widthCm: 29.7, heightCm: 42 },
+  { id: 'sub-a3plus', label: 'Hoja A3+ (32.9 × 48.3 cm)', widthCm: 32.9, heightCm: 48.3 },
+  { id: 'sub-roll60', label: 'Rollo 60 × 100 cm', widthCm: 60, heightCm: 100 },
+  { id: 'sub-roll110', label: 'Rollo 110 × 100 cm', widthCm: 110, heightCm: 100 },
   { id: 'custom', label: 'Personalizado' },
 ];
 
@@ -69,8 +82,12 @@ export interface TopToolbarProps {
   isExporting?: boolean;
 }
 
-function detectPresetId(widthCm: number, heightCm: number): SheetPreset['id'] {
-  const match = SHEET_PRESETS.find(
+function detectPresetId(
+  presets: SheetPreset[],
+  widthCm: number,
+  heightCm: number,
+): string {
+  const match = presets.find(
     (preset) =>
       preset.widthCm !== undefined &&
       preset.heightCm !== undefined &&
@@ -93,12 +110,17 @@ export function TopToolbar({
   const updateSheetConfig = useSheetStore((state) => state.updateSheetConfig);
   const user = useAuthStore((state) => state.user);
 
+  const { isDark, toggleTheme } = useTheme();
   const { mode, setMode, isNesting, progress, runAutoNest } = useAutoNesting();
   const [forceCustomMode, setForceCustomMode] = useState(false);
 
-  const activePresetId: SheetPreset['id'] = forceCustomMode
+  const modality: PrintModality = sheetConfig.modality ?? 'dtf';
+  const activePresets =
+    modality === 'sublimation' ? SUBLIMATION_PRESETS : DTF_PRESETS;
+
+  const activePresetId = forceCustomMode
     ? 'custom'
-    : detectPresetId(sheetConfig.widthCm, sheetConfig.heightCm);
+    : detectPresetId(activePresets, sheetConfig.widthCm, sheetConfig.heightCm);
 
   const utilizationPercent = useMemo(
     () => calculateSheetUtilization(sheetConfig, designs),
@@ -120,14 +142,34 @@ export function TopToolbar({
     usedHeightCm > 0 &&
     sheetConfig.heightCm - recommendedHeightCm >= 1;
 
-  const handlePresetChange = (presetId: SheetPreset['id']) => {
+  const handleModalityChange = (nextModality: PrintModality) => {
+    if (nextModality === modality) return;
+    setForceCustomMode(false);
+    if (nextModality === 'dtf') {
+      updateSheetConfig({
+        modality: 'dtf',
+        widthCm: 58,
+        heightCm: 100,
+        mirrorExport: false,
+      });
+    } else {
+      updateSheetConfig({
+        modality: 'sublimation',
+        widthCm: 29.7,
+        heightCm: 42,
+        mirrorExport: true,
+      });
+    }
+  };
+
+  const handlePresetChange = (presetId: string) => {
     if (presetId === 'custom') {
       setForceCustomMode(true);
       return;
     }
 
     setForceCustomMode(false);
-    const preset = SHEET_PRESETS.find((item) => item.id === presetId);
+    const preset = activePresets.find((item) => item.id === presetId);
     if (preset && preset.widthCm && preset.heightCm) {
       updateSheetConfig({
         widthCm: preset.widthCm,
@@ -158,38 +200,66 @@ export function TopToolbar({
   };
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/95 px-4 py-2.5 text-slate-100 backdrop-blur">
-      {/* Brand + Sheet Presets */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2.5 pr-2">
+    <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-zinc-200 bg-white/95 px-4 py-2 text-zinc-900 backdrop-blur transition-colors dark:border-zinc-800 dark:bg-zinc-900/95 dark:text-zinc-100">
+      {/* Brand + Modality Pills + Sheet Presets */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2 pr-1">
           <img
             src="/logo-imprifit.png"
             alt="Logo ImpriFit"
-            className="animate-logo-float h-11 w-11 object-contain"
+            className="animate-logo-float h-10 w-10 object-contain"
           />
           <div>
-            <h1 className="text-sm font-semibold leading-none tracking-tight text-white">
+            <h1 className="text-sm font-bold leading-none tracking-tight text-zinc-900 dark:text-white">
               ImpriFit
             </h1>
-            <p className="mt-0.5 text-[10px] font-medium text-slate-400">
+            <p className="mt-0.5 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
               100% Offline · 300 DPI
             </p>
           </div>
         </div>
 
-        <div className="h-6 w-px bg-slate-800" />
+        <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800" />
+
+        {/* Modality selector pills: DTF | Sublimación */}
+        <div
+          className="flex items-center rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-800 dark:bg-zinc-950"
+          role="group"
+          aria-label="Modalidad de impresión"
+        >
+          <button
+            type="button"
+            onClick={() => handleModalityChange('dtf')}
+            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+              modality === 'dtf'
+                ? 'bg-sky-500 text-white shadow-sm'
+                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+            }`}
+          >
+            DTF
+          </button>
+          <button
+            type="button"
+            onClick={() => handleModalityChange('sublimation')}
+            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+              modality === 'sublimation'
+                ? 'bg-fuchsia-600 text-white shadow-sm'
+                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+            }`}
+          >
+            Sublimación
+          </button>
+        </div>
 
         {/* Preset selector */}
-        <label className="flex items-center gap-2 text-xs text-slate-400">
-          <span className="hidden sm:inline">Pliego</span>
+        <label className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
           <select
+            aria-label="Tamaño de pliego"
             value={activePresetId}
-            onChange={(e) =>
-              handlePresetChange(e.target.value as SheetPreset['id'])
-            }
-            className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-100 outline-none transition focus:border-sky-500"
+            onChange={(e) => handlePresetChange(e.target.value)}
+            className="rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-xs font-medium text-zinc-900 outline-none transition focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
           >
-            {SHEET_PRESETS.map((preset) => (
+            {activePresets.map((preset) => (
               <option key={preset.id} value={preset.id}>
                 {preset.label}
               </option>
@@ -199,7 +269,7 @@ export function TopToolbar({
 
         {/* Custom sheet size inputs */}
         {activePresetId === 'custom' && (
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-950/80 px-2 py-1 text-xs">
+          <div className="flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-zinc-50 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-950">
             <input
               type="number"
               min={5}
@@ -213,9 +283,9 @@ export function TopToolbar({
                   updateSheetConfig({ widthCm: value });
                 }
               }}
-              className="w-14 bg-transparent text-right font-mono text-xs text-slate-100 outline-none"
+              className="w-14 bg-transparent text-right font-mono text-xs text-zinc-900 outline-none dark:text-zinc-100"
             />
-            <span className="text-slate-500">×</span>
+            <span className="text-zinc-400">×</span>
             <input
               type="number"
               min={5}
@@ -229,16 +299,42 @@ export function TopToolbar({
                   updateSheetConfig({ heightCm: value });
                 }
               }}
-              className="w-14 bg-transparent text-right font-mono text-xs text-slate-100 outline-none"
+              className="w-14 bg-transparent text-right font-mono text-xs text-zinc-900 outline-none dark:text-zinc-100"
             />
-            <span className="text-[11px] text-slate-500">cm</span>
+            <span className="text-[11px] text-zinc-500">cm</span>
           </div>
         )}
 
+        {/* Mirror export switch (highlighted & active by default in Sublimación) */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={Boolean(sheetConfig.mirrorExport)}
+          onClick={() =>
+            updateSheetConfig({ mirrorExport: !sheetConfig.mirrorExport })
+          }
+          title="Voltear horizontalmente el PNG final al exportar (Modo Espejo para sublimación)"
+          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+            sheetConfig.mirrorExport
+              ? 'border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300'
+              : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
+          }`}
+        >
+          <FlipHorizontal2 className="h-3.5 w-3.5" />
+          <span>Espejo</span>
+          <span
+            className={`inline-block h-2 w-2 rounded-full ${
+              sheetConfig.mirrorExport
+                ? 'bg-fuchsia-500'
+                : 'bg-zinc-300 dark:bg-zinc-700'
+            }`}
+          />
+        </button>
+
         {/* Margin selector */}
-        <label className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-xs text-slate-400">
-          <Ruler className="h-3.5 w-3.5 text-slate-500" />
-          <span>Margen</span>
+        <label className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+          <Ruler className="h-3.5 w-3.5 text-zinc-400" />
+          <span className="hidden sm:inline">Margen</span>
           <input
             type="number"
             min={0}
@@ -252,14 +348,14 @@ export function TopToolbar({
                 updateSheetConfig({ marginCm: value, spacingCm: value });
               }
             }}
-            className="w-12 bg-transparent text-right font-mono text-xs text-slate-100 outline-none"
+            className="w-11 bg-transparent text-right font-mono text-xs text-zinc-900 outline-none dark:text-zinc-100"
           />
-          <span className="text-[11px] text-slate-500">cm</span>
+          <span className="text-[11px] text-zinc-500">cm</span>
         </label>
 
         {/* Background preview switcher */}
         <div
-          className="hidden items-center rounded-lg border border-slate-800 bg-slate-950/70 p-0.5 xl:flex"
+          className="hidden items-center rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 2xl:flex dark:border-zinc-800 dark:bg-zinc-950"
           role="group"
           aria-label="Fondo de vista previa"
         >
@@ -274,8 +370,8 @@ export function TopToolbar({
                 }
                 className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
                   active
-                    ? 'bg-slate-800 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-white'
+                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
                 {option.label}
@@ -285,18 +381,18 @@ export function TopToolbar({
         </div>
       </div>
 
-      {/* Right actions: Utilization, Used Length, Nesting Mode, Auto-Nest, Export */}
-      <div className="flex flex-wrap items-center gap-2.5">
+      {/* Right actions */}
+      <div className="flex flex-wrap items-center gap-2">
         {/* Utilization indicator */}
-        <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5">
-          <div className="text-[11px] text-slate-400">Uso</div>
-          <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-800">
+        <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Uso</div>
+          <div className="h-1.5 w-12 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
             <div
-              className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+              className="h-full rounded-full bg-emerald-500 transition-all duration-300 dark:bg-emerald-400"
               style={{ width: `${Math.min(100, utilizationPercent)}%` }}
             />
           </div>
-          <span className="font-mono text-xs font-semibold text-emerald-300">
+          <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
             {utilizationPercent.toFixed(1)}%
           </span>
         </div>
@@ -307,16 +403,16 @@ export function TopToolbar({
             type="button"
             onClick={handleTrimHeight}
             title={`Recortar alto del pliego a ${recommendedHeightCm} cm para ahorrar rollo`}
-            className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 transition hover:bg-amber-500/20"
+            className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-200"
           >
             <Scissors className="h-3 w-3" />
-            <span>Ajustar a {recommendedHeightCm} cm</span>
+            <span>{recommendedHeightCm} cm</span>
           </button>
         )}
 
-        {/* Nesting mode selector (both modes available for the user to choose) */}
+        {/* Nesting mode selector */}
         <div
-          className="flex items-center rounded-lg border border-slate-800 bg-slate-950/70 p-0.5"
+          className="flex items-center rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-800 dark:bg-zinc-950"
           role="group"
           aria-label="Modo de auto-acomodo"
         >
@@ -331,9 +427,9 @@ export function TopToolbar({
                 className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
                   active
                     ? item.id === 'true-shape'
-                      ? 'bg-sky-500/20 text-sky-200 shadow-sm ring-1 ring-sky-500/40'
-                      : 'bg-slate-800 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-sky-500/15 text-sky-700 shadow-sm ring-1 ring-sky-500/40 dark:bg-sky-500/20 dark:text-sky-200'
+                      : 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-white'
+                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
                 {item.id === 'true-shape' ? (
@@ -352,12 +448,12 @@ export function TopToolbar({
           type="button"
           onClick={() => void handleAutoNest()}
           disabled={designs.length === 0 || isNesting}
-          className="flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40 dark:text-sky-200"
         >
           {isNesting ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Optimizando {progress}%</span>
+              <span>{progress}%</span>
             </>
           ) : (
             <>
@@ -372,23 +468,40 @@ export function TopToolbar({
           type="button"
           onClick={onExport}
           disabled={designs.length === 0 || isExporting}
-          className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 shadow-sm transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
         >
           {isExporting ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <Download className="h-3.5 w-3.5" />
           )}
-          <span>{isExporting ? 'Exportando...' : 'Exportar PNG 300 DPI'}</span>
+          <span>
+            {isExporting
+              ? 'Exportando...'
+              : sheetConfig.mirrorExport
+                ? 'Exportar Espejo'
+                : 'Exportar 300 DPI'}
+          </span>
         </button>
 
-        {/* Super Admin shortcut (only visible to emagf94@gmail.com) */}
+        {/* Light / Dark Theme Toggle */}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={isDark ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
+          aria-label={isDark ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-amber-300 dark:hover:bg-zinc-700"
+        >
+          {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </button>
+
+        {/* Super Admin shortcut */}
         {isSuperAdminEmail(user?.email) && onOpenSuperAdmin && (
           <button
             type="button"
             onClick={onOpenSuperAdmin}
             title="Panel Super Usuario (Licencias Firebase)"
-            className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+            className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-500/25 dark:text-amber-200"
           >
             <Shield className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Admin</span>
@@ -400,12 +513,12 @@ export function TopToolbar({
           type="button"
           onClick={onOpenAccount}
           title="Cuenta, plan y licencia"
-          className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700 hover:text-white"
+          className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-white"
         >
           {user && user.plan !== 'free' ? (
-            <Crown className="h-3.5 w-3.5 text-amber-400" />
+            <Crown className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
           ) : (
-            <User className="h-3.5 w-3.5 text-slate-400" />
+            <User className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
           )}
           <span className="hidden sm:inline">
             {user?.plan === 'lifetime'

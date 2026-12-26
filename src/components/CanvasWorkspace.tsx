@@ -11,6 +11,7 @@ import {
   Text,
   Transformer,
 } from 'react-konva';
+import { useTheme } from '../hooks/useTheme';
 import { useSheetStore, type DesignItem } from '../store/useSheetStore';
 import {
   calculateEffectiveDpi,
@@ -227,6 +228,7 @@ export function CanvasWorkspace() {
   const updateDesign = useSheetStore((state) => state.updateDesign);
   const removeDesign = useSheetStore((state) => state.removeDesign);
   const duplicateDesign = useSheetStore((state) => state.duplicateDesign);
+  const { isDark } = useTheme();
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
@@ -536,7 +538,7 @@ export function CanvasWorkspace() {
   return (
     <div
       ref={containerRef}
-      className={`relative h-full w-full overflow-hidden bg-slate-900 select-none ${cursorClass}`}
+      className={`relative h-full w-full overflow-hidden bg-zinc-100 select-none transition-colors dark:bg-zinc-950 ${cursorClass}`}
       onMouseLeave={handleStageMouseUp}
     >
       {/* Low-DPI warning banner for the currently selected design */}
@@ -607,9 +609,9 @@ export function CanvasWorkspace() {
             <Text
               x={0}
               y={-22 / viewport.scale}
-              text={`Pliego: ${sheetConfig.widthCm} × ${sheetConfig.heightCm} cm (${sheetConfig.dpi} DPI)`}
+              text={`Pliego (${sheetConfig.modality === 'sublimation' ? 'Sublimación' : 'DTF'}): ${sheetConfig.widthCm} × ${sheetConfig.heightCm} cm (${sheetConfig.dpi} DPI)${sheetConfig.mirrorExport ? ' · Espejo' : ''}`}
               fontSize={12 / viewport.scale}
-              fill="#94a3b8"
+              fill={isDark ? '#a1a1aa' : '#52525b'}
               listening={false}
             />
           </Layer>
@@ -680,18 +682,18 @@ export function CanvasWorkspace() {
       )}
 
       {/* Floating zoom & fit controls */}
-      <div className="absolute right-4 bottom-4 z-10 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-1.5 text-slate-200 shadow-xl backdrop-blur">
+      <div className="absolute right-4 bottom-4 z-10 flex items-center gap-1 rounded-xl border border-zinc-200 bg-white/95 p-1.5 text-zinc-700 shadow-lg backdrop-blur dark:border-zinc-700/80 dark:bg-zinc-900/90 dark:text-zinc-200">
         <button
           type="button"
           onClick={() => handleZoomByStep('out')}
           title="Alejar"
           aria-label="Alejar"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition hover:bg-slate-800 hover:text-white"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
         >
           <ZoomOut className="h-4 w-4" />
         </button>
 
-        <span className="min-w-[3.5rem] text-center font-mono text-xs text-slate-300">
+        <span className="min-w-[3.5rem] text-center font-mono text-xs text-zinc-700 dark:text-zinc-300">
           {Math.round(viewport.scale * 100)}%
         </span>
 
@@ -700,19 +702,19 @@ export function CanvasWorkspace() {
           onClick={() => handleZoomByStep('in')}
           title="Acercar"
           aria-label="Acercar"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition hover:bg-slate-800 hover:text-white"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
         >
           <ZoomIn className="h-4 w-4" />
         </button>
 
-        <div className="mx-1 h-5 w-px bg-slate-700" />
+        <div className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" />
 
         <button
           type="button"
           onClick={fitToScreen}
           title="Ajustar a pantalla"
           aria-label="Ajustar a pantalla"
-          className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 hover:text-white"
+          className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-white"
         >
           <Maximize2 className="h-3.5 w-3.5" />
           <span>Ajustar</span>

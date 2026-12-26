@@ -123,6 +123,12 @@ export async function exportSheetToPng300Dpi(
     ctx.fillRect(0, 0, widthPx, heightPx);
   }
 
+  // Apply horizontal mirror transform for sublimation transfer when enabled.
+  if (sheetConfig.mirrorExport) {
+    ctx.translate(widthPx, 0);
+    ctx.scale(-1, 1);
+  }
+
   for (let i = 0; i < designs.length; i++) {
     const item = designs[i];
     const image = await loadImage(item.src);
@@ -164,7 +170,8 @@ export async function exportSheetToPng300Dpi(
   canvas.width = 0;
   canvas.height = 0;
 
-  const filename = `imprifit-${sheetConfig.widthCm}x${sheetConfig.heightCm}cm-300dpi.png`;
+  const mirrorSuffix = sheetConfig.mirrorExport ? '-espejo' : '';
+  const filename = `imprifit-${sheetConfig.widthCm}x${sheetConfig.heightCm}cm-300dpi${mirrorSuffix}.png`;
   triggerBlobDownload(blob, filename);
   onProgress?.(100);
 

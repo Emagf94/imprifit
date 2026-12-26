@@ -165,18 +165,20 @@ export function SuperAdminModal({ onClose }: SuperAdminModalProps) {
       aria-label="Panel Super Usuario ImpriFit"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-amber-500/30 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-amber-500/40 bg-white text-zinc-900 shadow-2xl dark:border-amber-500/30 dark:bg-zinc-900 dark:text-zinc-100">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5 dark:border-zinc-800">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 ring-1 ring-amber-500/30 dark:text-amber-400">
               <Shield className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white">
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
                 Panel Super Usuario · ImpriFit
               </h2>
-              <p className="text-[11px] text-slate-400">{user?.email}</p>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {user?.email}
+              </p>
             </div>
           </div>
 
@@ -186,7 +188,7 @@ export function SuperAdminModal({ onClose }: SuperAdminModalProps) {
               onClick={() => void loadData()}
               disabled={isLoading}
               title="Actualizar desde Firebase"
-              className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-300 transition hover:bg-slate-700 hover:text-white"
+              className="rounded-lg border border-zinc-200 bg-zinc-50 p-1.5 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white"
             >
               <RefreshCw
                 className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`}
@@ -196,7 +198,7 @@ export function SuperAdminModal({ onClose }: SuperAdminModalProps) {
               type="button"
               onClick={onClose}
               aria-label="Cerrar panel"
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+              className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
