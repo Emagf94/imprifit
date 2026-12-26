@@ -24,6 +24,7 @@ export function AuthGateModal({
   onOpenSuperAdmin,
 }: AuthGateModalProps) {
   const user = useAuthStore((state) => state.user);
+  const authError = useAuthStore((state) => state.authError);
   const exportsToday = useAuthStore((state) => state.exportsToday);
   const loginWithEmail = useAuthStore((state) => state.loginWithEmail);
   const registerWithEmail = useAuthStore((state) => state.registerWithEmail);
@@ -252,15 +253,15 @@ export function AuthGateModal({
               <span>Continuar con Google</span>
             </button>
 
-            {feedback && (
+            {(feedback || authError) && (
               <p
                 className={`text-center text-xs ${
-                  feedback.type === 'error'
-                    ? 'text-red-400'
-                    : 'text-emerald-400'
+                  feedback?.type === 'success'
+                    ? 'text-emerald-400'
+                    : 'text-red-400'
                 }`}
               >
-                {feedback.message}
+                {feedback?.message ?? authError}
               </p>
             )}
           </div>

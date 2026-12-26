@@ -29,13 +29,17 @@ function isRunningAsStandalonePwa(): boolean {
 
 export interface InstallPwaGateProps {
   onBypassDev?: () => void;
+  onInstalled?: () => void;
 }
 
 /**
  * Mandatory PWA installation gate shown when the app is opened in a regular
  * browser tab instead of the installed standalone application.
  */
-export function InstallPwaGate({ onBypassDev }: InstallPwaGateProps) {
+export function InstallPwaGate({
+  onBypassDev,
+  onInstalled,
+}: InstallPwaGateProps) {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(() =>
       typeof window !== 'undefined' && window.__imprifitInstallPrompt
@@ -66,6 +70,7 @@ export function InstallPwaGate({ onBypassDev }: InstallPwaGateProps) {
       window.__imprifitInstallPrompt = null;
       setIsInstalled(true);
       setDeferredPrompt(null);
+      onInstalled?.();
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -78,7 +83,7 @@ export function InstallPwaGate({ onBypassDev }: InstallPwaGateProps) {
       );
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, []);
+  }, [onInstalled]);
 
   if (isInstalled) return null;
 
@@ -90,6 +95,7 @@ export function InstallPwaGate({ onBypassDev }: InstallPwaGateProps) {
       const choice = await deferredPrompt.userChoice;
       if (choice.outcome === 'accepted') {
         setIsInstalled(true);
+        onInstalled?.();
       }
       setDeferredPrompt(null);
     } finally {

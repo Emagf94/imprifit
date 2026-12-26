@@ -1,8 +1,10 @@
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type User as FirebaseUser,
@@ -92,6 +94,7 @@ export const SAAS_PLANS: readonly PlanDefinition[] = [
 interface AuthState {
   user: UserProfile | null;
   authReady: boolean;
+  authError: string | null;
   exportsToday: number;
   lastExportDate: string;
 
@@ -151,6 +154,16 @@ function mapFirebaseError(error: unknown): Error {
     }
     if (code === 'auth/popup-closed-by-user') {
       return new Error('Inicio de sesión con Google cancelado.');
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return new Error(
+        'Dominio no autorizado en Firebase. Agrega este dominio en Firebase Console → Authentication → Settings → Authorized domains.',
+      );
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return new Error(
+        'Este método de acceso no está habilitado en Firebase Console → Authentication → Sign-in method.',
+      );
     }
     if (code === 'permission-denied') {
       return new Error(
@@ -247,10 +260,27 @@ export const useAuthStore = create<AuthState>()(
     (set, get) => ({
       user: null,
       authReady: false,
+      authError: null,
       exportsToday: 0,
       lastExportDate: getTodayIso(),
 
       initAuthListener: () => {
+        // Resolve any pending Google redirect login (used when COOP blocks popups).
+        void getRedirectResult(firebaseAuth)
+          .then((result) => {
+            if (result?.user) {
+              return syncUserProfileWithFirestore(result.user).then(
+                (profile) => {
+                  set({ user: profile, authReady: true, authError: null });
+                },
+              );
+            }
+          })
+          .catch((error: unknown) => {
+            const mapped = mapFirebaseError(error);
+            set({ authError: mapped.message, authReady: true });
+          });
+
         const unsubscribe = onAuthStateChanged(firebaseAuth, (fbUser) => {
           if (!fbUser) {
             set({ user: null, authReady: true });
@@ -302,10 +332,26 @@ export const useAuthStore = create<AuthState>()(
 
       loginWithGoogle: async () => {
         try {
+          // When Cross-Origin-Opener-Policy: same-origin is active (required for
+          // SharedArrayBuffer/WASM), browser security severs window.opener and breaks
+          // OAuth popups. Use full-page redirect flow instead.
+          if (typeof window !== 'undefined' && window.crossOriginIsolated) {
+            await signInWithRedirect(firebaseAuth, googleAuthProvider);
+            return;
+          }
+
           const cred = await signInWithPopup(firebaseAuth, googleAuthProvider);
           const profile = await syncUserProfileWithFirestore(cred.user);
           set({ user: profile, authReady: true });
         } catch (error) {
+          const code = (error as { code?: string })?.code ?? '';
+          if (
+            code === 'auth/popup-blocked' ||
+            code === 'auth/operation-not-supported-in-this-environment'
+          ) {
+            await signInWithRedirect(firebaseAuth, googleAuthProvider);
+            return;
+          }
           throw mapFirebaseError(error);
         }
       },

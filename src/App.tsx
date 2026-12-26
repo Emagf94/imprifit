@@ -26,6 +26,15 @@ interface WorkspaceAlert {
   message: string;
 }
 
+function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return true;
+  const standaloneQuery = window.matchMedia?.('(display-mode: standalone)');
+  const iosStandalone =
+    'standalone' in window.navigator &&
+    Boolean((window.navigator as { standalone?: boolean }).standalone);
+  return Boolean(standaloneQuery?.matches || iosStandalone);
+}
+
 export function App() {
   const user = useAuthStore((state) => state.user);
   const authReady = useAuthStore((state) => state.authReady);
@@ -38,7 +47,7 @@ export function App() {
   const [exportProgress, setExportProgress] = useState(0);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isSuperAdminOpen, setIsSuperAdminOpen] = useState(false);
-  const [devBypassPwa, setDevBypassPwa] = useState(false);
+  const [pwaAllowed, setPwaAllowed] = useState<boolean>(isStandalonePwa);
 
   // Subscribe to Firebase Auth & sync user license profile.
   useEffect(() => {
@@ -164,6 +173,38 @@ export function App() {
     }
   }, [canExportToday, recordExport]);
 
+  // Gate 1: Mandatory PWA installation (unless already standalone or dev-bypassed).
+  if (!pwaAllowed) {
+    return (
+      <InstallPwaGate
+        onInstalled={() => setPwaAllowed(true)}
+        onBypassDev={() => setPwaAllowed(true)}
+      />
+    );
+  }
+
+  // Gate 2: Wait for Firebase Auth initialization before showing app or login.
+  if (!authReady) {
+    return (
+      <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-slate-950 text-slate-200">
+        <img
+          src="/logo-imprifit.png"
+          alt="ImpriFit"
+          className="h-14 w-14 object-contain"
+        />
+        <div className="flex items-center gap-2 text-xs text-slate-400">
+          <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
+          <span>Verificando sesión en ImpriFit...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Gate 3: Mandatory user authentication — workspace is never rendered without a user.
+  if (!user) {
+    return <AuthGateModal allowClose={false} />;
+  }
+
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
       <TopToolbar
@@ -253,24 +294,14 @@ export function App() {
           </div>
         </div>
       )}
-      {/* Mandatory PWA installation gate (auto-hides when running standalone) */}
-      {!devBypassPwa && (
-        <InstallPwaGate onBypassDev={() => setDevBypassPwa(true)} />
+      {/* Account & Plan Modal when opened from toolbar */}
+      {isAccountModalOpen && (
+        <AuthGateModal
+          allowClose
+          onClose={() => setIsAccountModalOpen(false)}
+          onOpenSuperAdmin={() => setIsSuperAdminOpen(true)}
+        />
       )}
-
-      {/* User Auth & Micro-SaaS Plan Modal (shown after PWA check or when opened from toolbar) */}
-      {authReady &&
-        ((!user &&
-          (devBypassPwa ||
-            (typeof window !== 'undefined' &&
-              window.matchMedia?.('(display-mode: standalone)').matches))) ||
-          isAccountModalOpen) && (
-          <AuthGateModal
-            allowClose={Boolean(user)}
-            onClose={() => setIsAccountModalOpen(false)}
-            onOpenSuperAdmin={() => setIsSuperAdminOpen(true)}
-          />
-        )}
 
       {/* Super Admin Licensing Panel (emagf94@gmail.com only) */}
       {isSuperAdminOpen && (
