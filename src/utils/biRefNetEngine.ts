@@ -42,11 +42,20 @@ let currentModel: PreTrainedModel | null = null;
 let currentProcessor: Processor | null = null;
 let currentBackend: BgRemovalExecutionBackend | null = null;
 let cachedWebGpuSupport: boolean | null = null;
+let webGpuFailedAtRuntime = false;
 
 /**
- * Probes whether the current browser/device has a usable WebGPU adapter.
+ * BiRefNet ONNX shaders require at least 17 storage buffers per shader stage.
+ * GPUs capped at 8 or 16 (common on Windows D3D12) will fail at OrtRun().
+ */
+const MIN_BIREFNET_STORAGE_BUFFERS = 18;
+
+/**
+ * Probes whether the current browser/device has a WebGPU adapter capable of
+ * running BiRefNet ONNX shaders (requires >= 18 storage buffers per stage).
  */
 export async function detectWebGpuSupport(): Promise<boolean> {
+  if (webGpuFailedAtRuntime) return false;
   if (cachedWebGpuSupport !== null) return cachedWebGpuSupport;
   if (typeof navigator === 'undefined') {
     cachedWebGpuSupport = false;
@@ -54,7 +63,11 @@ export async function detectWebGpuSupport(): Promise<boolean> {
   }
 
   const gpuNav = navigator as Navigator & {
-    gpu?: { requestAdapter: () => Promise<unknown | null> };
+    gpu?: {
+      requestAdapter: () => Promise<{
+        limits?: { maxStorageBuffersPerShaderStage?: number };
+      } | null>;
+    };
   };
 
   if (!gpuNav.gpu || typeof gpuNav.gpu.requestAdapter !== 'function') {
@@ -64,7 +77,13 @@ export async function detectWebGpuSupport(): Promise<boolean> {
 
   try {
     const adapter = await gpuNav.gpu.requestAdapter();
-    cachedWebGpuSupport = adapter !== null;
+    if (!adapter) {
+      cachedWebGpuSupport = false;
+      return false;
+    }
+
+    const maxBuffers = adapter.limits?.maxStorageBuffersPerShaderStage ?? 0;
+    cachedWebGpuSupport = maxBuffers >= MIN_BIREFNET_STORAGE_BUFFERS;
     return cachedWebGpuSupport;
   } catch {
     cachedWebGpuSupport = false;
@@ -320,8 +339,9 @@ export async function runBiRefNetCutout(
 
   onProgress?.(45, 'processing');
 
-  // Run BiRefNet forward pass
-  const outputs = (await model({ input_image: pixel_values })) as Record<
+  // Run BiRefNet forward pass; if WebGPU fails at OrtRun() (e.g., shader limits / VRAM),
+  // automatically dispose, switch to WASM (already cached), and re-run seamlessly.
+  type BiRefNetOutputs = Record<
     string,
     {
       0?: {
@@ -336,6 +356,35 @@ export async function runBiRefNetCutout(
       };
     }
   >;
+
+  let activeBackend = backend;
+  let outputs: BiRefNetOutputs;
+
+  try {
+    outputs = (await model({ input_image: pixel_values })) as BiRefNetOutputs;
+  } catch (inferenceErr) {
+    if (activeBackend === 'webgpu') {
+      webGpuFailedAtRuntime = true;
+      cachedWebGpuSupport = false;
+      await disposeCurrentBiRefNetModel();
+      onBackendDetected?.('wasm');
+      onProgress?.(30, 'processing');
+
+      const wasmLoaded = await loadBiRefNetModel(
+        modelKey,
+        onProgress,
+        onBackendDetected,
+      );
+      activeBackend = wasmLoaded.backend;
+      const wasmInputs = await wasmLoaded.processor(image);
+      onProgress?.(55, 'processing');
+      outputs = (await wasmLoaded.model({
+        input_image: wasmInputs.pixel_values,
+      })) as BiRefNetOutputs;
+    } else {
+      throw inferenceErr;
+    }
+  }
 
   onProgress?.(78, 'processing');
 
@@ -373,7 +422,7 @@ export async function runBiRefNetCutout(
     originalWidth: trimmed.originalWidth,
     originalHeight: trimmed.originalHeight,
     cropBounds: trimmed.cropBounds,
-    backend,
+    backend: activeBackend,
   };
 }
 
