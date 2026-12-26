@@ -29,6 +29,7 @@ export interface NestedPlacement {
   xCm: number;
   yCm: number;
   rotation: NestingRotation;
+  sheetIndex: number;
 }
 
 export interface NestingResult {
@@ -37,7 +38,43 @@ export interface NestingResult {
   unfittedIds: string[];
   utilizationPercent: number;
   usedHeightCm: number;
+  sheetCount: number;
+  sheetHeightsCm: number[];
   mode: NestingMode;
+}
+
+/**
+ * Computes the axis-aligned bounding box of a (possibly rotated) DesignItem in cm.
+ */
+export function getDesignBoundingBoxCm(item: DesignItem): {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+} {
+  const rad = (item.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  const xs = [
+    item.xCm,
+    item.xCm + item.widthCm * cos,
+    item.xCm - item.heightCm * sin,
+    item.xCm + item.widthCm * cos - item.heightCm * sin,
+  ];
+  const ys = [
+    item.yCm,
+    item.yCm + item.widthCm * sin,
+    item.yCm + item.heightCm * cos,
+    item.yCm + item.widthCm * sin + item.heightCm * cos,
+  ];
+
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+  };
 }
 
 function cmToMmInt(cm: number): number {
@@ -108,12 +145,21 @@ export function autoNestDesigns(
       unfittedIds: [],
       utilizationPercent: 0,
       usedHeightCm: 0,
+      sheetCount: 1,
+      sheetHeightsCm: [0],
       mode: 'fast-rect',
     };
   }
 
+  const isMultiSheet =
+    typeof sheetConfig.maxSheetLengthCm === 'number' &&
+    sheetConfig.maxSheetLengthCm > 0;
+  const effectiveHeightCm = isMultiSheet
+    ? sheetConfig.maxSheetLengthCm
+    : Math.max(sheetConfig.heightCm, 500);
+
   const sheetWidthMm = cmToMmInt(sheetConfig.widthCm);
-  const sheetHeightMm = cmToMmInt(sheetConfig.heightCm);
+  const sheetHeightMm = cmToMmInt(effectiveHeightCm);
   const paddingMm = Math.max(0, Math.round(sheetConfig.marginCm * MM_PER_CM));
 
   const packer = new MaxRectsPacker<NestingRect>(
@@ -144,14 +190,20 @@ export function autoNestDesigns(
 
   packer.addArray(inputs);
 
-  const firstBin = packer.bins[0];
+  const binsToProcess = isMultiSheet
+    ? packer.bins
+    : packer.bins.slice(0, 1);
+
   const placements: NestedPlacement[] = [];
   const fittedIds = new Set<string>();
+  const sheetHeightsCm: number[] = [];
   let fittedAreaMm2 = 0;
-  let maxBottomMm = 0;
 
-  if (firstBin) {
-    for (const rect of firstBin.rects) {
+  for (let binIndex = 0; binIndex < binsToProcess.length; binIndex++) {
+    const bin = binsToProcess[binIndex];
+    let binMaxBottomMm = 0;
+
+    for (const rect of bin.rects) {
       if (rect.oversized) continue;
 
       const rx = rect.x ?? 0;
@@ -164,7 +216,6 @@ export function autoNestDesigns(
         ? rect.originalWidthMm
         : rect.originalHeightMm;
 
-      // Verify the packed rectangle actually lies inside the physical sheet.
       if (
         rx < 0 ||
         ry < 0 ||
@@ -188,30 +239,42 @@ export function autoNestDesigns(
         xCm,
         yCm,
         rotation,
+        sheetIndex: binIndex,
       });
 
       fittedIds.add(rect.id);
       fittedAreaMm2 += rect.originalWidthMm * rect.originalHeightMm;
       const bottomMm = ry + occupiedHeightMm;
-      if (bottomMm > maxBottomMm) {
-        maxBottomMm = bottomMm;
+      if (bottomMm > binMaxBottomMm) {
+        binMaxBottomMm = bottomMm;
       }
     }
+
+    sheetHeightsCm.push(
+      binMaxBottomMm > 0
+        ? roundTwo(
+            Math.min(effectiveHeightCm, mmToCm(binMaxBottomMm + paddingMm)),
+          )
+        : 0,
+    );
   }
 
   const unfittedIds = designs
     .filter((item) => !fittedIds.has(item.id))
     .map((item) => item.id);
 
-  const sheetAreaMm2 = sheetWidthMm * sheetHeightMm;
+  const sheetCount = Math.max(1, sheetHeightsCm.length);
+  const totalUsedHeightCm = roundTwo(
+    sheetHeightsCm.reduce((sum, h) => sum + h, 0),
+  );
+  const totalSheetAreaMm2 =
+    sheetWidthMm * sheetHeightMm * Math.max(1, sheetCount);
   const utilizationPercent =
-    sheetAreaMm2 > 0
-      ? Math.min(100, Math.round((fittedAreaMm2 / sheetAreaMm2) * 1000) / 10)
-      : 0;
-
-  const usedHeightCm =
-    placements.length > 0
-      ? roundTwo(Math.min(sheetConfig.heightCm, mmToCm(maxBottomMm + paddingMm)))
+    totalSheetAreaMm2 > 0
+      ? Math.min(
+          100,
+          Math.round((fittedAreaMm2 / totalSheetAreaMm2) * 1000) / 10,
+        )
       : 0;
 
   return {
@@ -219,7 +282,9 @@ export function autoNestDesigns(
     unfittedCount: unfittedIds.length,
     unfittedIds,
     utilizationPercent,
-    usedHeightCm,
+    usedHeightCm: totalUsedHeightCm,
+    sheetCount,
+    sheetHeightsCm,
     mode: 'fast-rect',
   };
 }

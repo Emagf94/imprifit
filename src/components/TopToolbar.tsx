@@ -11,6 +11,7 @@ import {
   Shield,
   Sparkles,
   Sun,
+  Tag,
   User,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -355,6 +356,60 @@ export function TopToolbar({
           />
           <span className="text-[11px] text-zinc-500">cm</span>
         </label>
+
+        {/* Max sheet length for auto-splitting into multiple sheets (0 = continuous) */}
+        <label
+          title="Largo máximo por pliego para auto-división (0 = rollo continuo sin dividir)"
+          className="hidden items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-500 lg:flex dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400"
+        >
+          <span>Máx/pliego</span>
+          <input
+            type="number"
+            min={0}
+            max={500}
+            step={10}
+            aria-label="Largo máximo por pliego en cm (0 para continuo)"
+            value={sheetConfig.maxSheetLengthCm ?? 100}
+            onChange={(e) => {
+              const value = Number(e.target.value);
+              if (Number.isFinite(value) && value >= 0) {
+                updateSheetConfig({ maxSheetLengthCm: value });
+              }
+            }}
+            className="w-12 bg-transparent text-right font-mono text-xs text-zinc-900 outline-none dark:text-zinc-100"
+          />
+          <span className="text-[11px] text-zinc-500">
+            {(sheetConfig.maxSheetLengthCm ?? 100) === 0 ? 'cont.' : 'cm'}
+          </span>
+        </label>
+
+        {/* Cut guides & order labels switch */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={Boolean(sheetConfig.printCutGuidesAndLabels)}
+          onClick={() =>
+            updateSheetConfig({
+              printCutGuidesAndLabels: !sheetConfig.printCutGuidesAndLabels,
+            })
+          }
+          title="Imprimir etiquetas de pedido (3 mm) y guías sutiles de corte en el margen muerto"
+          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+            sheetConfig.printCutGuidesAndLabels
+              ? 'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+              : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
+          }`}
+        >
+          <Tag className="h-3.5 w-3.5" />
+          <span className="hidden xl:inline">Etiquetas y guías</span>
+          <span
+            className={`inline-block h-2 w-2 rounded-full ${
+              sheetConfig.printCutGuidesAndLabels
+                ? 'bg-sky-500'
+                : 'bg-zinc-300 dark:bg-zinc-700'
+            }`}
+          />
+        </button>
 
         {/* Background preview switcher */}
         <div

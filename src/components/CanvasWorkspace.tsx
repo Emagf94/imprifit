@@ -18,7 +18,10 @@ import {
 } from 'react-konva';
 import { useTheme } from '../hooks/useTheme';
 import { useSheetStore, type DesignItem } from '../store/useSheetStore';
-import { calculateUsedHeightCm } from '../utils/nesting';
+import {
+  calculateUsedHeightCm,
+  getDesignBoundingBoxCm,
+} from '../utils/nesting';
 import {
   calculateEffectiveDpi,
   cmToScreenPx,
@@ -268,6 +271,10 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
   const sheetConfig = useSheetStore((state) => state.sheetConfig);
   const designs = useSheetStore((state) => state.designs);
   const selectedId = useSheetStore((state) => state.selectedId);
+  const activeSheetIndex = useSheetStore((state) => state.activeSheetIndex);
+  const setActiveSheetIndex = useSheetStore(
+    (state) => state.setActiveSheetIndex,
+  );
   const providers = useSheetStore((state) => state.providers);
   const selectedProviderId = useSheetStore((state) => state.selectedProviderId);
   const alphaCheckPreview = useSheetStore((state) => state.alphaCheckPreview);
@@ -298,8 +305,44 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
   const panStartRef = useRef<{ x: number; y: number } | null>(null);
   const hasAutoFittedRef = useRef(false);
 
+  // Compute per-sheet tab summaries for Multi-Pliego navigation
+  const sheetTabs = useMemo(() => {
+    let maxIdx = 0;
+    for (const item of designs) {
+      const idx = item.sheetIndex ?? 0;
+      if (idx > maxIdx) maxIdx = idx;
+    }
+
+    const tabs: Array<{ index: number; count: number; lengthM: number }> = [];
+    for (let i = 0; i <= maxIdx; i++) {
+      const items = designs.filter((d) => (d.sheetIndex ?? 0) === i);
+      const usedCm = calculateUsedHeightCm(items);
+      tabs.push({
+        index: i,
+        count: items.length,
+        lengthM: usedCm / 100,
+      });
+    }
+    return tabs;
+  }, [designs]);
+
+  const safeActiveSheetIndex = Math.min(
+    activeSheetIndex,
+    Math.max(0, sheetTabs.length - 1),
+  );
+
+  const visibleDesigns = useMemo(
+    () =>
+      designs.filter((d) => (d.sheetIndex ?? 0) === safeActiveSheetIndex),
+    [designs, safeActiveSheetIndex],
+  );
+
   const sheetWidthPx = cmToScreenPx(sheetConfig.widthCm);
-  const sheetHeightPx = cmToScreenPx(sheetConfig.heightCm);
+  const effectiveSheetHeightCm =
+    sheetConfig.maxSheetLengthCm > 0
+      ? sheetConfig.maxSheetLengthCm
+      : sheetConfig.heightCm;
+  const sheetHeightPx = cmToScreenPx(effectiveSheetHeightCm);
   const marginPx = cmToScreenPx(sheetConfig.marginCm);
 
   const checkerboardCanvas = useMemo(
@@ -319,9 +362,9 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
   );
 
   const emptyPaidZone = useMemo(() => {
-    if (designs.length === 0) return null;
+    if (visibleDesigns.length === 0) return null;
     const minBillableCm = (activeProvider?.minBillableMeters ?? 1) * 100;
-    const usedHeightCm = calculateUsedHeightCm(designs);
+    const usedHeightCm = calculateUsedHeightCm(visibleDesigns);
     const emptyCm = Math.round(minBillableCm - usedHeightCm);
     if (emptyCm < 2) return null;
 
@@ -335,7 +378,7 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
       startYPx,
       zoneHeightPx,
     };
-  }, [activeProvider?.minBillableMeters, designs, sheetHeightPx]);
+  }, [activeProvider?.minBillableMeters, visibleDesigns, sheetHeightPx]);
 
   const isPanMode = isSpacePressed || isPanning;
 
@@ -605,11 +648,11 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
 
   const rulerTicksY = useMemo(() => {
     const ticks: number[] = [];
-    for (let cm = 0; cm <= sheetConfig.heightCm; cm += 10) {
+    for (let cm = 0; cm <= effectiveSheetHeightCm; cm += 10) {
       ticks.push(cm);
     }
     return ticks;
-  }, [sheetConfig.heightCm]);
+  }, [effectiveSheetHeightCm]);
 
   const rulerStroke = isDark ? '#52525b' : '#a1a1aa';
   const rulerTextFill = isDark ? '#a1a1aa' : '#52525b';
@@ -622,12 +665,42 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
       ? 'cursor-grab'
       : 'cursor-default';
 
+  const guideColor =
+    sheetConfig.backgroundColor === '#09090b' ||
+    sheetConfig.backgroundColor === '#3f3f46'
+      ? '#e4e4e7'
+      : '#52525b';
+
   return (
     <div
       ref={containerRef}
       className={`relative h-full w-full overflow-hidden bg-zinc-100 select-none transition-colors dark:bg-zinc-950 ${cursorClass}`}
       onMouseLeave={handleStageMouseUp}
     >
+      {/* Multi-Pliego sheet tabs */}
+      {sheetTabs.length > 1 && (
+        <div className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-zinc-200 bg-white/95 p-1 shadow-lg backdrop-blur dark:border-zinc-700 dark:bg-zinc-900/95">
+          {sheetTabs.map((tab) => {
+            const active = tab.index === safeActiveSheetIndex;
+            const lengthLabel = tab.lengthM.toFixed(2).replace('.', ',');
+            return (
+              <button
+                key={tab.index}
+                type="button"
+                onClick={() => setActiveSheetIndex(tab.index)}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-sky-500 text-white shadow-sm'
+                    : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
+                }`}
+              >
+                Pliego {tab.index + 1} ({lengthLabel} m)
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {containerSize.width > 0 && containerSize.height > 0 && (
         <Stage
           ref={stageRef}
@@ -796,7 +869,7 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
 
           {/* Designs and Transformer layer */}
           <Layer>
-            {designs.map((design) => (
+            {visibleDesigns.map((design) => (
               <DesignImageNode
                 key={design.id}
                 design={design}
@@ -811,6 +884,65 @@ export function CanvasWorkspace({ onRequestFillMeter }: CanvasWorkspaceProps) {
                 registerNode={registerNode}
               />
             ))}
+
+            {/* Subtle corner cut guides & 3mm orderTag labels in dead margins */}
+            {sheetConfig.printCutGuidesAndLabels &&
+              visibleDesigns.map((design) => {
+                const box = getDesignBoundingBoxCm(design);
+                const pad = 0.12;
+                const arm = 0.35;
+                const x1 = cmToScreenPx(box.minX - pad);
+                const y1 = cmToScreenPx(box.minY - pad);
+                const x2 = cmToScreenPx(box.maxX + pad);
+                const y2 = cmToScreenPx(box.maxY + pad);
+                const armPx = cmToScreenPx(arm);
+                const sw = 0.8 / viewport.scale;
+
+                return (
+                  <Label key={`guide-${design.id}`} listening={false}>
+                    {/* Corner crop marks */}
+                    <Line
+                      points={[x1, y1 + armPx, x1, y1, x1 + armPx, y1]}
+                      stroke={guideColor}
+                      strokeWidth={sw}
+                      opacity={0.75}
+                      listening={false}
+                    />
+                    <Line
+                      points={[x2 - armPx, y1, x2, y1, x2, y1 + armPx]}
+                      stroke={guideColor}
+                      strokeWidth={sw}
+                      opacity={0.75}
+                      listening={false}
+                    />
+                    <Line
+                      points={[x1, y2 - armPx, x1, y2, x1 + armPx, y2]}
+                      stroke={guideColor}
+                      strokeWidth={sw}
+                      opacity={0.75}
+                      listening={false}
+                    />
+                    <Line
+                      points={[x2 - armPx, y2, x2, y2, x2, y2 - armPx]}
+                      stroke={guideColor}
+                      strokeWidth={sw}
+                      opacity={0.75}
+                      listening={false}
+                    />
+                    {design.orderTag && (
+                      <Text
+                        x={cmToScreenPx(box.minX)}
+                        y={cmToScreenPx(box.maxY + 0.08)}
+                        text={`Pedido: ${design.orderTag}`}
+                        fontSize={cmToScreenPx(0.3)}
+                        fill={guideColor}
+                        opacity={0.85}
+                        listening={false}
+                      />
+                    )}
+                  </Label>
+                );
+              })}
 
             <Transformer
               ref={transformerRef}

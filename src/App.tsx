@@ -23,6 +23,7 @@ import {
   validateExportDimensions,
   type ExportProgressUpdate,
   type ExportSheetResult,
+  type MultiSheetExportMode,
 } from './utils/exporter';
 import type { NestingResult } from './utils/nesting';
 import { printWorkOrderPdf } from './utils/workOrderPrint';
@@ -128,62 +129,70 @@ export function App() {
     });
   }, []);
 
-  const handleExportPng = useCallback(async () => {
-    const { sheetConfig, designs } = useSheetStore.getState();
-    if (designs.length === 0) return;
+  const handleExportPng = useCallback(
+    async (multiMode: MultiSheetExportMode = 'zip') => {
+      const { sheetConfig, designs } = useSheetStore.getState();
+      if (designs.length === 0) return;
 
-    if (!canExportToday()) {
-      setAlert({
-        type: 'warning',
-        message:
-          'Alcanzaste el límite de 2 exportaciones diarias del plan gratuito. Activa Pro Mensual ($4.99) o Licencia de por vida ($29).',
-      });
-      setIsAccountModalOpen(true);
-      return;
-    }
+      if (!canExportToday()) {
+        setAlert({
+          type: 'warning',
+          message:
+            'Alcanzaste el límite de 2 exportaciones diarias del plan gratuito. Activa Pro Mensual ($4.99) o Licencia de por vida ($29).',
+        });
+        setIsAccountModalOpen(true);
+        return;
+      }
 
-    const validation = validateExportDimensions(
-      sheetConfig.widthCm,
-      sheetConfig.heightCm,
-    );
-    if (!validation.valid) {
-      setAlert({
-        type: 'warning',
-        message:
-          validation.warningMessage ??
-          'El tamaño del pliego excede el límite seguro del navegador.',
-      });
-      return;
-    }
-
-    setIsExporting(true);
-    setExportResult(null);
-    setExportProgress({
-      percent: 0,
-      stageText: `Preparando diseños 0/${designs.length}...`,
-    });
-    setAlert(null);
-
-    try {
-      const result = await exportSheetToPng300Dpi(
-        sheetConfig,
-        designs,
-        setExportProgress,
+      const targetHeightCm =
+        sheetConfig.maxSheetLengthCm > 0
+          ? sheetConfig.maxSheetLengthCm
+          : sheetConfig.heightCm;
+      const validation = validateExportDimensions(
+        sheetConfig.widthCm,
+        targetHeightCm,
       );
-      recordExport();
-      setExportResult(result);
-    } catch (error) {
-      setAlert({
-        type: 'error',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo exportar el pliego.',
+      if (!validation.valid) {
+        setAlert({
+          type: 'warning',
+          message:
+            validation.warningMessage ??
+            'El tamaño del pliego excede el límite seguro del navegador.',
+        });
+        return;
+      }
+
+      setIsExporting(true);
+      setExportResult(null);
+      setExportProgress({
+        percent: 0,
+        stageText: `Preparando diseños 0/${designs.length}...`,
       });
-    } finally {
-      setIsExporting(false);
-    }
-  }, [canExportToday, recordExport]);
+      setAlert(null);
+
+      try {
+        const result = await exportSheetToPng300Dpi(
+          sheetConfig,
+          designs,
+          setExportProgress,
+          multiMode,
+        );
+        recordExport();
+        setExportResult(result);
+      } catch (error) {
+        setAlert({
+          type: 'error',
+          message:
+            error instanceof Error
+              ? error.message
+              : 'No se pudo exportar el pliego.',
+        });
+      } finally {
+        setIsExporting(false);
+      }
+    },
+    [canExportToday, recordExport],
+  );
 
   const handlePrintWorkOrder = useCallback(() => {
     const { sheetConfig, designs, providers, selectedProviderId } =
@@ -296,6 +305,7 @@ export function App() {
         result={exportResult}
         onClose={() => setExportResult(null)}
         onPrintWorkOrder={handlePrintWorkOrder}
+        onExportWithMode={(mode) => void handleExportPng(mode)}
       />
       {/* Account & Plan Modal when opened from toolbar */}
       {isAccountModalOpen && (

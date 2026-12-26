@@ -1,9 +1,13 @@
+import JSZip from 'jszip';
 import type {
   DesignFilters,
   DesignItem,
   SheetConfig,
 } from '../store/useSheetStore';
-import { calculateUsedHeightCm } from './nesting';
+import {
+  calculateUsedHeightCm,
+  getDesignBoundingBoxCm,
+} from './nesting';
 import { cmToPrintPx, PRINT_DPI } from './units';
 
 export const MAX_SAFE_CANVAS_SIDE_PX = 16000;
@@ -20,12 +24,15 @@ export interface ExportProgressUpdate {
   stageText: string;
 }
 
+export type MultiSheetExportMode = 'zip' | 'sequential';
+
 export interface ExportSheetResult {
   filename: string;
   widthPx: number;
   heightPx: number;
   sizeBytes: number;
   totalCopies: number;
+  sheetCount: number;
   usedLengthM: number;
   mirrored: boolean;
   modalityLabel: string;
@@ -60,7 +67,7 @@ export function validateExportDimensions(
       valid: false,
       widthPx,
       heightPx,
-      warningMessage: `El pliego a 300 DPI genera ${widthPx} × ${heightPx} px y supera el límite seguro del navegador (${MAX_SAFE_CANVAS_SIDE_PX} px por lado, aprox. ${maxCm} cm). Reduce el largo/ancho del pliego o divídelo en varios pliegos.`,
+      warningMessage: `El pliego a 300 DPI genera ${widthPx} × ${heightPx} px y supera el límite seguro del navegador (${MAX_SAFE_CANVAS_SIDE_PX} px por lado, aprox. ${maxCm} cm). Reduce el largo/ancho del pliego o activa la auto-división (Máx. pliego = 100 cm).`,
     };
   }
 
@@ -96,26 +103,82 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   anchor.click();
   document.body.removeChild(anchor);
 
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 /**
- * Renders the full gang sheet onto a temporary 300 DPI transparent <canvas>
- * (visual preview background never affects PNG transparency), applies horizontal
- * mirror when `mirrorExport` is enabled, encodes to PNG Blob, and downloads it.
+ * Draws subtle corner crop marks and 3mm orderTag micro-labels in the dead
+ * margin around each design at 300 DPI.
  */
-export async function exportSheetToPng300Dpi(
-  sheetConfig: SheetConfig,
+function drawCutGuidesAndLabels300Dpi(
+  ctx: CanvasRenderingContext2D,
   designs: DesignItem[],
-  onProgress?: (update: ExportProgressUpdate) => void,
-): Promise<ExportSheetResult> {
-  if (designs.length === 0) {
-    throw new Error('No hay diseños en el pliego para exportar.');
+  sheetConfig: SheetConfig,
+): void {
+  const isDarkPreview =
+    sheetConfig.backgroundColor === '#09090b' ||
+    sheetConfig.backgroundColor === '#3f3f46';
+  const guideColor = isDarkPreview ? '#d4d4d8' : '#52525b';
+  const padPx = cmToPrintPx(0.12, PRINT_DPI);
+  const armPx = cmToPrintPx(0.35, PRINT_DPI);
+  const labelFontPx = Math.max(18, cmToPrintPx(0.3, PRINT_DPI)); // ~3 mm height at 300 DPI
+
+  ctx.save();
+  ctx.filter = 'none';
+  ctx.strokeStyle = guideColor;
+  ctx.fillStyle = guideColor;
+  ctx.lineWidth = 2;
+  ctx.font = `600 ${labelFontPx}px system-ui, -apple-system, sans-serif`;
+  ctx.textBaseline = 'top';
+
+  for (const item of designs) {
+    const box = getDesignBoundingBoxCm(item);
+    const x1 = cmToPrintPx(box.minX, PRINT_DPI) - padPx;
+    const y1 = cmToPrintPx(box.minY, PRINT_DPI) - padPx;
+    const x2 = cmToPrintPx(box.maxX, PRINT_DPI) + padPx;
+    const y2 = cmToPrintPx(box.maxY, PRINT_DPI) + padPx;
+
+    // 4 subtle corner L-marks
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(x1, y1 + armPx);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x1 + armPx, y1);
+    // Top-right
+    ctx.moveTo(x2 - armPx, y1);
+    ctx.lineTo(x2, y1);
+    ctx.lineTo(x2, y1 + armPx);
+    // Bottom-left
+    ctx.moveTo(x1, y2 - armPx);
+    ctx.lineTo(x1, y2);
+    ctx.lineTo(x1 + armPx, y2);
+    // Bottom-right
+    ctx.moveTo(x2 - armPx, y2);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x2, y2 - armPx);
+    ctx.stroke();
+
+    if (item.orderTag) {
+      ctx.fillText(
+        `Pedido: ${item.orderTag}`,
+        cmToPrintPx(box.minX, PRINT_DPI),
+        cmToPrintPx(box.maxY + 0.08, PRINT_DPI),
+      );
+    }
   }
 
+  ctx.restore();
+}
+
+async function renderSingleSheetBlob(
+  sheetConfig: SheetConfig,
+  sheetDesigns: DesignItem[],
+  sheetHeightCm: number,
+  onDesignStep?: (done: number, total: number) => void,
+): Promise<{ blob: Blob; widthPx: number; heightPx: number }> {
   const validation = validateExportDimensions(
     sheetConfig.widthCm,
-    sheetConfig.heightCm,
+    sheetHeightCm,
   );
   if (!validation.valid) {
     throw new Error(
@@ -125,11 +188,6 @@ export async function exportSheetToPng300Dpi(
   }
 
   const { widthPx, heightPx } = validation;
-  onProgress?.({
-    percent: 4,
-    stageText: `Preparando diseños 0/${designs.length}...`,
-  });
-
   const canvas = document.createElement('canvas');
   canvas.width = widthPx;
   canvas.height = heightPx;
@@ -143,8 +201,6 @@ export async function exportSheetToPng300Dpi(
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-
-  // Always preserve real PNG transparency regardless of preview background swatch.
   ctx.clearRect(0, 0, widthPx, heightPx);
 
   if (sheetConfig.mirrorExport) {
@@ -152,8 +208,8 @@ export async function exportSheetToPng300Dpi(
     ctx.scale(-1, 1);
   }
 
-  for (let i = 0; i < designs.length; i++) {
-    const item = designs[i];
+  for (let i = 0; i < sheetDesigns.length; i++) {
+    const item = sheetDesigns[i];
     const image = await loadImage(item.src);
 
     const xPx = cmToPrintPx(item.xCm, PRINT_DPI);
@@ -170,59 +226,165 @@ export async function exportSheetToPng300Dpi(
     ctx.drawImage(image, 0, 0, itemWidthPx, itemHeightPx);
     ctx.restore();
 
-    const drawPercent = 8 + Math.round(((i + 1) / designs.length) * 72);
-    onProgress?.({
-      percent: drawPercent,
-      stageText: `Preparando diseños ${i + 1}/${designs.length}...`,
-    });
+    onDesignStep?.(i + 1, sheetDesigns.length);
   }
 
-  onProgress?.({
-    percent: 88,
-    stageText: 'Generando PNG a 300 DPI...',
-  });
+  if (sheetConfig.printCutGuidesAndLabels) {
+    drawCutGuidesAndLabels300Dpi(ctx, sheetDesigns, sheetConfig);
+  }
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((result) => {
-      if (result) {
-        resolve(result);
-      } else {
+      if (result) resolve(result);
+      else
         reject(
           new Error(
             'El navegador no pudo codificar el PNG de alta resolución (posible falta de memoria).',
           ),
         );
-      }
     }, 'image/png');
   });
 
   canvas.width = 0;
   canvas.height = 0;
 
+  return { blob, widthPx, heightPx };
+}
+
+/**
+ * Exports either a single 300 DPI PNG or multiple sheets (packaged into a `.zip`
+ * with JSZip or downloaded sequentially as individual PNGs).
+ */
+export async function exportSheetToPng300Dpi(
+  sheetConfig: SheetConfig,
+  designs: DesignItem[],
+  onProgress?: (update: ExportProgressUpdate) => void,
+  multiMode: MultiSheetExportMode = 'zip',
+): Promise<ExportSheetResult> {
+  if (designs.length === 0) {
+    throw new Error('No hay diseños en el pliego para exportar.');
+  }
+
+  // Group designs by sheetIndex
+  const sheetMap = new Map<number, DesignItem[]>();
+  for (const item of designs) {
+    const idx = item.sheetIndex ?? 0;
+    const list = sheetMap.get(idx);
+    if (list) list.push(item);
+    else sheetMap.set(idx, [item]);
+  }
+
+  const sortedSheetIndices = Array.from(sheetMap.keys()).sort((a, b) => a - b);
+  const sheetCount = sortedSheetIndices.length;
   const mirrorSuffix = sheetConfig.mirrorExport ? '-espejo' : '';
-  const filename = `imprifit-${sheetConfig.widthCm}x${sheetConfig.heightCm}cm-300dpi${mirrorSuffix}.png`;
-  triggerBlobDownload(blob, filename);
 
-  onProgress?.({
-    percent: 100,
-    stageText: '¡PNG generado correctamente!',
-  });
+  let totalSizeBytes = 0;
+  let lastWidthPx = 0;
+  let lastHeightPx = 0;
+  let totalUsedLengthCm = 0;
+  let globalProcessed = 0;
+  const totalDesigns = designs.length;
 
-  const usedHeightCm = calculateUsedHeightCm(designs);
-  const lengthM = Math.max(usedHeightCm, sheetConfig.heightCm) / 100;
+  const renderedSheets: Array<{ filename: string; blob: Blob }> = [];
+
+  for (let s = 0; s < sortedSheetIndices.length; s++) {
+    const sheetIdx = sortedSheetIndices[s];
+    const sheetDesigns = sheetMap.get(sheetIdx) ?? [];
+    const usedCm = calculateUsedHeightCm(sheetDesigns);
+    const targetHeightCm =
+      sheetConfig.maxSheetLengthCm > 0
+        ? Math.min(
+            sheetConfig.maxSheetLengthCm,
+            Math.max(usedCm + sheetConfig.marginCm, sheetConfig.heightCm),
+          )
+        : sheetConfig.heightCm;
+
+    totalUsedLengthCm += Math.max(usedCm, targetHeightCm);
+
+    onProgress?.({
+      percent: Math.min(85, 5 + Math.round((globalProcessed / totalDesigns) * 75)),
+      stageText:
+        sheetCount > 1
+          ? `Pliego ${s + 1}/${sheetCount} · Preparando diseños...`
+          : `Preparando diseños ${globalProcessed}/${totalDesigns}...`,
+    });
+
+    const rendered = await renderSingleSheetBlob(
+      sheetConfig,
+      sheetDesigns,
+      targetHeightCm,
+      (done) => {
+        const current = globalProcessed + done;
+        onProgress?.({
+          percent: Math.min(85, 5 + Math.round((current / totalDesigns) * 75)),
+          stageText:
+            sheetCount > 1
+              ? `Pliego ${s + 1}/${sheetCount} · Preparando diseños ${done}/${sheetDesigns.length}...`
+              : `Preparando diseños ${current}/${totalDesigns}...`,
+        });
+      },
+    );
+
+    globalProcessed += sheetDesigns.length;
+    lastWidthPx = rendered.widthPx;
+    lastHeightPx = rendered.heightPx;
+    totalSizeBytes += rendered.blob.size;
+
+    const sheetTag = sheetCount > 1 ? `-pliego${s + 1}` : '';
+    const sheetFilename = `imprifit${sheetTag}-${sheetConfig.widthCm}x${Math.round(targetHeightCm)}cm-300dpi${mirrorSuffix}.png`;
+    renderedSheets.push({ filename: sheetFilename, blob: rendered.blob });
+  }
+
+  let finalFilename: string;
+
+  if (renderedSheets.length === 1) {
+    onProgress?.({ percent: 94, stageText: 'Generando PNG a 300 DPI...' });
+    finalFilename = renderedSheets[0].filename;
+    triggerBlobDownload(renderedSheets[0].blob, finalFilename);
+  } else if (multiMode === 'zip') {
+    onProgress?.({
+      percent: 92,
+      stageText: `Empaquetando ${renderedSheets.length} pliegos en .ZIP...`,
+    });
+    const zip = new JSZip();
+    for (const sheet of renderedSheets) {
+      zip.file(sheet.filename, sheet.blob);
+    }
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    totalSizeBytes = zipBlob.size;
+    finalFilename = `imprifit-${renderedSheets.length}-pliegos-300dpi${mirrorSuffix}.zip`;
+    triggerBlobDownload(zipBlob, finalFilename);
+  } else {
+    onProgress?.({
+      percent: 94,
+      stageText: `Descargando ${renderedSheets.length} pliegos PNG...`,
+    });
+    for (const sheet of renderedSheets) {
+      triggerBlobDownload(sheet.blob, sheet.filename);
+    }
+    finalFilename = `${renderedSheets.length} archivos PNG (${renderedSheets[0].filename}...)`;
+  }
+
+  onProgress?.({ percent: 100, stageText: '¡Listo para imprimir!' });
+
+  const lengthM = totalUsedLengthCm / 100;
   const formattedLengthM = lengthM.toFixed(2).replace('.', ',');
   const modalityLabel =
     sheetConfig.modality === 'sublimation' ? 'Sublimación' : 'DTF';
   const mirrorNote = sheetConfig.mirrorExport ? ' (Espejo)' : '';
 
-  const providerSummaryText = `${modalityLabel}${mirrorNote}: rollo de ${sheetConfig.widthCm} cm × ${formattedLengthM} m | 1 archivo PNG a 300 dpi · ${designs.length} copias`;
+  const providerSummaryText =
+    sheetCount > 1
+      ? `${modalityLabel}${mirrorNote}: ${sheetCount} pliegos de ${sheetConfig.widthCm} cm (total ${formattedLengthM} m) | ${sheetCount} archivos PNG a 300 dpi · ${designs.length} copias`
+      : `${modalityLabel}${mirrorNote}: rollo de ${sheetConfig.widthCm} cm × ${formattedLengthM} m | 1 archivo PNG a 300 dpi · ${designs.length} copias`;
 
   return {
-    filename,
-    widthPx,
-    heightPx,
-    sizeBytes: blob.size,
+    filename: finalFilename,
+    widthPx: lastWidthPx,
+    heightPx: lastHeightPx,
+    sizeBytes: totalSizeBytes,
     totalCopies: designs.length,
+    sheetCount,
     usedLengthM: lengthM,
     mirrored: Boolean(sheetConfig.mirrorExport),
     modalityLabel,

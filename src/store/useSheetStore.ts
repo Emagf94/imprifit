@@ -29,6 +29,10 @@ export interface SheetConfig {
   backgroundColor: string;
   /** Flip exported 300 DPI PNG horizontally (enabled by default in sublimation). */
   mirrorExport: boolean;
+  /** Max length per sheet in cm before auto-splitting into multiple sheets (0 = continuous roll). */
+  maxSheetLengthCm: number;
+  /** Print subtle corner crop guides and 3mm orderTag labels in dead margins. */
+  printCutGuidesAndLabels: boolean;
 }
 
 export interface DesignFilters {
@@ -50,6 +54,8 @@ export interface DesignItem {
   id: string;
   /** Groups copies of the same artwork together for sidebar copy-count management. */
   groupId?: string;
+  /** 0-indexed sheet tab where this item is placed (for multi-sheet orders). */
+  sheetIndex?: number;
   /** Optional customer/order label (e.g., "Juan"). */
   orderTag?: string;
   /** Optional color & contrast adjustments applied on canvas and 300 DPI export. */
@@ -99,11 +105,13 @@ export interface SheetState {
   sheetConfig: SheetConfig;
   designs: DesignItem[];
   selectedId: string | null;
+  activeSheetIndex: number;
   providers: PrintProvider[];
   selectedProviderId: string;
   alphaCheckPreview: AlphaCheckPreview | null;
 
   updateSheetConfig: (updates: Partial<SheetConfig>) => void;
+  setActiveSheetIndex: (index: number) => void;
   setAlphaCheckPreview: (preview: AlphaCheckPreview | null) => void;
   selectProvider: (id: string) => void;
   addProvider: (input: Omit<PrintProvider, 'id'>) => PrintProvider;
@@ -190,6 +198,8 @@ const DEFAULT_SHEET_CONFIG: SheetConfig = {
   spacingCm: 0.5,
   backgroundColor: 'transparent',
   mirrorExport: false,
+  maxSheetLengthCm: 100,
+  printCutGuidesAndLabels: false,
 };
 
 function generateDesignId(): string {
@@ -240,6 +250,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
   sheetConfig: DEFAULT_SHEET_CONFIG,
   designs: [],
   selectedId: null,
+  activeSheetIndex: 0,
   providers: INITIAL_PROVIDERS,
   selectedProviderId: INITIAL_PROVIDERS[0]?.id ?? DEFAULT_PROVIDERS[0].id,
   alphaCheckPreview: null,
@@ -251,6 +262,9 @@ export const useSheetStore = create<SheetState>((set, get) => ({
         ...updates,
       },
     })),
+
+  setActiveSheetIndex: (index) =>
+    set({ activeSheetIndex: Math.max(0, Math.floor(index)), selectedId: null }),
 
   setAlphaCheckPreview: (preview) =>
     set((state) => {
@@ -337,6 +351,7 @@ export const useSheetStore = create<SheetState>((set, get) => ({
       ...input,
       id,
       groupId: input.groupId ?? id,
+      sheetIndex: input.sheetIndex ?? get().activeSheetIndex,
       effectiveDpi,
     };
 

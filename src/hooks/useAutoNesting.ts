@@ -47,7 +47,8 @@ export function useAutoNesting(): UseAutoNestingReturn {
   const applyPlacements = useCallback((result: NestingResult) => {
     if (result.placements.length === 0) return;
 
-    const { designs, setDesigns } = useSheetStore.getState();
+    const { designs, setDesigns, activeSheetIndex, setActiveSheetIndex } =
+      useSheetStore.getState();
     const placementMap = new Map(
       result.placements.map((placement) => [placement.id, placement]),
     );
@@ -60,10 +61,14 @@ export function useAutoNesting(): UseAutoNestingReturn {
         xCm: placement.xCm,
         yCm: placement.yCm,
         rotation: placement.rotation,
+        sheetIndex: placement.sheetIndex,
       };
     });
 
     setDesigns(nextDesigns);
+    if (activeSheetIndex >= result.sheetCount) {
+      setActiveSheetIndex(0);
+    }
   }, []);
 
   const runAutoNest = useCallback(
@@ -141,11 +146,13 @@ export function useAutoNesting(): UseAutoNestingReturn {
             }
 
             resolve({
-              placements: msg.placements,
+              placements: msg.placements.map((p) => ({ ...p, sheetIndex: 0 })),
               unfittedCount: msg.unfittedCount,
               unfittedIds: msg.unfittedIds,
               utilizationPercent: msg.utilizationPercent,
               usedHeightCm: msg.usedHeightCm,
+              sheetCount: 1,
+              sheetHeightsCm: [msg.usedHeightCm],
               mode: 'true-shape',
             });
           };

@@ -2,6 +2,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   FileText,
   FlipHorizontal2,
   Loader2,
@@ -11,6 +12,7 @@ import { useState } from 'react';
 import type {
   ExportProgressUpdate,
   ExportSheetResult,
+  MultiSheetExportMode,
 } from '../utils/exporter';
 
 export interface ExportModalProps {
@@ -19,6 +21,7 @@ export interface ExportModalProps {
   result: ExportSheetResult | null;
   onClose: () => void;
   onPrintWorkOrder: () => void;
+  onExportWithMode?: (mode: MultiSheetExportMode) => void;
 }
 
 export function ExportModal({
@@ -27,6 +30,7 @@ export function ExportModal({
   result,
   onClose,
   onPrintWorkOrder,
+  onExportWithMode,
 }: ExportModalProps) {
   const [copied, setCopied] = useState(false);
 
@@ -128,6 +132,16 @@ export function ExportModal({
                     {result.widthPx} × {result.heightPx} px · 300 DPI
                   </span>
                 </div>
+                {result.sheetCount > 1 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-zinc-500 dark:text-zinc-400">
+                      Pliegos generados:
+                    </span>
+                    <span className="font-mono font-semibold text-sky-600 dark:text-sky-300">
+                      {result.sheetCount} pliegos
+                    </span>
+                  </div>
+                )}
                 {result.mirrored && (
                   <div className="flex items-center gap-1.5 pt-1 text-[11px] font-semibold text-fuchsia-600 dark:text-fuchsia-300">
                     <FlipHorizontal2 className="h-3.5 w-3.5" />
@@ -162,6 +176,28 @@ export function ExportModal({
                   )}
                 </button>
               </div>
+
+              {/* Multi-sheet alternative download mode */}
+              {result.sheetCount > 1 && onExportWithMode && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onExportWithMode('zip')}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 text-[11px] font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Descargar .ZIP</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onExportWithMode('sequential')}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 text-[11px] font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>PNGs individuales</span>
+                  </button>
+                </div>
+              )}
 
               {/* Bottom actions */}
               <div className="flex items-center gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
