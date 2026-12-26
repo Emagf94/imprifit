@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AiProcessingOverlay } from './components/AiProcessingOverlay';
 import { AuthGateModal } from './components/AuthGateModal';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
-import { InstallPwaGate } from './components/InstallPwaGate';
+import { LandingPage } from './components/LandingPage';
 import { LeftSidebar } from './components/LeftSidebar';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { SuperAdminModal } from './components/SuperAdminModal';
@@ -173,10 +173,10 @@ export function App() {
     }
   }, [canExportToday, recordExport]);
 
-  // Gate 1: Mandatory PWA installation (unless already standalone or dev-bypassed).
+  // Gate 1: Show ImpriFit marketing Landing Page with PWA download CTA until installed.
   if (!pwaAllowed) {
     return (
-      <InstallPwaGate
+      <LandingPage
         onInstalled={() => setPwaAllowed(true)}
         onBypassDev={() => setPwaAllowed(true)}
       />
