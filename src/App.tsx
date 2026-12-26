@@ -9,6 +9,7 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { ProfitabilityBar } from './components/ProfitabilityBar';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { ProvidersModal } from './components/ProvidersModal';
+import { QuoteModal } from './components/QuoteModal';
 import { SuperAdminModal } from './components/SuperAdminModal';
 import { TopToolbar } from './components/TopToolbar';
 import {
@@ -26,6 +27,10 @@ import {
   type MultiSheetExportMode,
 } from './utils/exporter';
 import type { NestingResult } from './utils/nesting';
+import {
+  exportProjectArchive,
+  importProjectArchive,
+} from './utils/projectArchive';
 import { printWorkOrderPdf } from './utils/workOrderPrint';
 
 interface WorkspaceAlert {
@@ -61,6 +66,7 @@ export function App() {
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isSuperAdminOpen, setIsSuperAdminOpen] = useState(false);
   const [isProvidersOpen, setIsProvidersOpen] = useState(false);
+  const [isQuoteOpen, setIsQuoteOpen] = useState(false);
   const [isFillPanelOpen, setIsFillPanelOpen] = useState(false);
   const [pwaAllowed, setPwaAllowed] = useState<boolean>(isStandalonePwa);
 
@@ -201,6 +207,42 @@ export function App() {
     void printWorkOrderPdf(sheetConfig, designs, activeProvider);
   }, []);
 
+  const handleSaveProject = useCallback(async () => {
+    try {
+      const filename = await exportProjectArchive();
+      setAlert({
+        type: 'success',
+        message: `Proyecto guardado en ${filename} (con todas las imágenes).`,
+      });
+    } catch (error) {
+      setAlert({
+        type: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'No se pudo guardar el archivo .pliego.',
+      });
+    }
+  }, []);
+
+  const handleOpenProjectFile = useCallback(async (file: File) => {
+    try {
+      const res = await importProjectArchive(file);
+      setAlert({
+        type: 'success',
+        message: `Proyecto cargado: ${res.designCount} diseños en ${res.sheetCount} ${res.sheetCount === 1 ? 'pliego' : 'pliegos'}.`,
+      });
+    } catch (error) {
+      setAlert({
+        type: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'No se pudo abrir el archivo .pliego.',
+      });
+    }
+  }, []);
+
   // Gate 1: Show ImpriFit marketing Landing Page with PWA download CTA until installed.
   if (!pwaAllowed) {
     return (
@@ -240,6 +282,9 @@ export function App() {
         onNestingError={handleNestingError}
         onExport={() => void handleExportPng()}
         onPrintWorkOrder={handlePrintWorkOrder}
+        onOpenQuote={() => setIsQuoteOpen(true)}
+        onSaveProject={() => void handleSaveProject()}
+        onOpenProjectFile={(file) => void handleOpenProjectFile(file)}
         onOpenAccount={() => setIsAccountModalOpen(true)}
         onOpenSuperAdmin={() => setIsSuperAdminOpen(true)}
         isExporting={isExporting}
@@ -325,6 +370,9 @@ export function App() {
       {isProvidersOpen && (
         <ProvidersModal onClose={() => setIsProvidersOpen(false)} />
       )}
+
+      {/* Commercial Quote & Profit Margin Modal */}
+      {isQuoteOpen && <QuoteModal onClose={() => setIsQuoteOpen(false)} />}
     </div>
   );
 }

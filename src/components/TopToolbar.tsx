@@ -1,12 +1,15 @@
 import {
+  Calculator,
   Crown,
   Download,
   FileText,
   FlipHorizontal2,
+  FolderOpen,
   LayoutGrid,
   Loader2,
   Moon,
   Ruler,
+  Save,
   Scissors,
   Shield,
   Sparkles,
@@ -14,7 +17,7 @@ import {
   Tag,
   User,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useAutoNesting } from '../hooks/useAutoNesting';
 import { useTheme } from '../hooks/useTheme';
 import { isSuperAdminEmail } from '../lib/firebase';
@@ -80,6 +83,9 @@ export interface TopToolbarProps {
   onNestingError?: (message: string) => void;
   onExport?: () => void;
   onPrintWorkOrder?: () => void;
+  onOpenQuote?: () => void;
+  onSaveProject?: () => void;
+  onOpenProjectFile?: (file: File) => void;
   onOpenAccount?: () => void;
   onOpenSuperAdmin?: () => void;
   isExporting?: boolean;
@@ -105,6 +111,9 @@ export function TopToolbar({
   onNestingError,
   onExport,
   onPrintWorkOrder,
+  onOpenQuote,
+  onSaveProject,
+  onOpenProjectFile,
   onOpenAccount,
   onOpenSuperAdmin,
   isExporting = false,
@@ -117,6 +126,7 @@ export function TopToolbar({
   const { isDark, toggleTheme } = useTheme();
   const { mode, setMode, isNesting, progress, runAutoNest } = useAutoNesting();
   const [forceCustomMode, setForceCustomMode] = useState(false);
+  const projectFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const modality: PrintModality = sheetConfig.modality ?? 'dtf';
   const activePresets =
@@ -519,6 +529,55 @@ export function TopToolbar({
               <span>Auto-Acomodar</span>
             </>
           )}
+        </button>
+
+        {/* Hidden .pliego file input */}
+        <input
+          ref={projectFileInputRef}
+          type="file"
+          accept=".pliego,.zip"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onOpenProjectFile?.(file);
+            e.target.value = '';
+          }}
+        />
+
+        {/* Save / Open .pliego portable project buttons */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onSaveProject}
+            disabled={designs.length === 0}
+            title="Guardar proyecto portable (.pliego)"
+            className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[11px] font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+          >
+            <Save className="h-3.5 w-3.5" />
+            <span className="hidden 2xl:inline">Guardar .pliego</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => projectFileInputRef.current?.click()}
+            title="Abrir proyecto portable (.pliego)"
+            className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[11px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span className="hidden 2xl:inline">Abrir .pliego</span>
+          </button>
+        </div>
+
+        {/* Quote this job button */}
+        <button
+          type="button"
+          onClick={onOpenQuote}
+          disabled={designs.length === 0}
+          title="Cotizar este trabajo con margen de ganancia y enviar por WhatsApp"
+          className="flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40 dark:text-emerald-300"
+        >
+          <Calculator className="h-3.5 w-3.5" />
+          <span className="hidden xl:inline">Cotizar</span>
         </button>
 
         {/* Work Order PDF button */}
